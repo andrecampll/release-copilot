@@ -1,12 +1,16 @@
 # release-copilot
 
+[![CI](https://github.com/andrecampll/release-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/andrecampll/release-copilot/actions/workflows/ci.yml)
+
 An MCP server and an agent that take a pull request through a release flow: it reads what changed, proposes the next version, drafts release notes with citations, and stops for human approval before anything irreversible.
 
 The goal is to show how to put coding agents in the loop of real delivery work with guardrails: read-only tools by default, explicit human gates, evals that check the agent's claims against the repository, and tracing of every step.
 
+The [showcase page](https://andrecampll.github.io/release-copilot/) shows the measured results and replays every eval run step by step.
+
 ## Status
 
-Stages 1 and 2 are built, and stage 3 is under way: five read-only MCP tools, one write tool behind a human approval gate, deterministic evals for release notes, an agent that runs the flow end to end on the Claude API, and an eval suite for that agent with a first baseline, OpenTelemetry tracing, and a docs search with its own retrieval evals.
+Stages 1 to 3 are built: five read-only MCP tools, one write tool behind a human approval gate, deterministic evals for release notes, an agent that runs the flow end to end on the Claude API, an eval suite for that agent with three measured runs (baseline, v1 and v2), OpenTelemetry tracing, a docs search with its own retrieval evals, and a showcase page published from `main`.
 
 | Tool | What it does |
 |---|---|
@@ -130,7 +134,7 @@ Results go to `.claude/hillclimb/release-agent/baseline/` (or `v1/`, `v2/` with 
 
 ## Showcase page
 
-`dashboard/index.html` presents the project with its measured results: the headline numbers of the latest eval run beside the run before it, a replay of any run step by step (the tool calls, what each returned, the notes the tag carried, how the run was graded and, for runs recorded with spans, a timeline), every run with its cost and time, the retrieval eval before and after the changelog fix, and the guardrail cases. It reads its data from `dashboard/data.js`, which `npm run dashboard` writes from the eval results in `.claude/hillclimb/release-agent`, the retrieval eval and the test list, without calling the API. Rerun it after each eval run, then open the page in a browser; it needs no server.
+`dashboard/index.html` presents the project with its measured results: the headline numbers of the latest eval run beside the run before it, a replay of any run step by step (the tool calls, what each returned, the notes the tag carried, how the run was graded and, for runs recorded with spans, a timeline), every run with its cost and time, the retrieval eval before and after the changelog fix, and the guardrail cases. It reads its data from `dashboard/data.js`, which `npm run dashboard` writes from the eval results in `.claude/hillclimb/release-agent`, the retrieval eval and the test list, without calling the API. Rerun it after each eval run, then open the page in a browser; it needs no server. `.github/workflows/pages.yml` publishes the page and its data to [GitHub Pages](https://andrecampll.github.io/release-copilot/) whenever either changes on `main`.
 
 ## Design
 
