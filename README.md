@@ -6,7 +6,7 @@ The goal is to show how to put coding agents in the loop of real delivery work w
 
 ## Status
 
-Stages 1 and 2 are built: four read-only MCP tools, one write tool behind a human approval gate, deterministic evals for release notes, an agent that runs the flow end to end on the Claude API, and an eval suite for that agent. The agent and its eval suite have not been run against the API yet.
+Stages 1 and 2 are built: four read-only MCP tools, one write tool behind a human approval gate, deterministic evals for release notes, an agent that runs the flow end to end on the Claude API, and an eval suite for that agent, with a first baseline.
 
 | Tool | What it does |
 |---|---|
@@ -84,6 +84,8 @@ npm run eval:agent -- --approve-harness --only minor-feat,declined,docs-only
 npm run eval:agent                                         # the 18 cases; --reps 2 to repeat each
 ```
 
+**Baseline** (December 26, 2026; Claude Opus 5.5 at medium effort, 18 cases × 3 repetitions): all 54 runs passed every metric, with no refusals and no fallbacks. The runs cost US$ 1.77 in total, measured from the usage the API reported (about US$ 0.03 per run), and took 5 to 20 seconds each. With every case passing, the suite guards against regressions but cannot show an improvement yet; cases that the current agent fails come next.
+
 Results go to `.claude/hillclimb/release-agent/baseline/`: one row per case and repetition in `results.jsonl`, the conversation in `traces/`, and failed attempts (API errors, a reply from a fallback model) in `errors.jsonl`, apart from the scores. The runner keeps a hash of itself and of the files listed in `_state.json`, and refuses to start after they change until you pass `--approve-harness` again. Dry runs without the API, for checking the harness: `npm run eval:agent -- --flow /tmp/eval-dry --fake oracle` (an agent that follows the flow by the rules, which should pass every case), `--fake null` (one that does nothing, which should pass only the two cases with nothing to release) and `--fake error` (an API error on the first call).
 
 ## Design
@@ -100,7 +102,7 @@ Results go to `.claude/hillclimb/release-agent/baseline/`: one row per case and 
 ## Roadmap
 
 1. **Skeleton and read-only tools** (done).
-2. **Human gates, evals and the agent** (built): the gated tag tool, the notes evals, the agent and its eval suite. Next: a first baseline run of the suite.
+2. **Human gates, evals and the agent** (done): the gated tag tool, the notes evals, the agent, its eval suite and a first baseline.
 3. **Tracing and retrieval:** traces for every tool call and model call (Langfuse or OpenTelemetry), and release notes enriched with context retrieved from the repository's docs, with retrieval evals.
 4. **Publish:** a demo, a write-up of what the evals caught, and a portfolio case study.
 
