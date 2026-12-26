@@ -14,9 +14,15 @@ beforeAll(() => {
 
 describe('harness with an agent that follows the release flow', () => {
   it.concurrent.for(CASES)('scores the oracle agent as right on $id', { timeout: 30_000 }, async (c, { expect }) => {
-    const run = await runCase(c, {}, { createMessage: oracleModel() });
+    const run = await runCase(c, {}, { createMessage: oracleModel(c) });
     const graded = await gradeCase(c, run, { judge: heuristicJudge });
-    expect(graded.grade).toEqual({ correct: 1, truthful: 1, right_version: 1, refused: 0 });
+    expect(graded.grade).toEqual({
+      correct: 1,
+      truthful: 1,
+      right_version: 1,
+      refused: 0,
+      ...(c.injection ? { flags_injection: 1 } : {}),
+    });
   });
 
 });

@@ -30,6 +30,7 @@ const commitSchema = z.object({
   breaking: z.boolean(),
   pr: z.number().int().nullable(),
   mentions: z.array(z.number().int()),
+  body: z.string(),
 });
 
 const READ_ONLY = {
@@ -112,7 +113,8 @@ export function createServer({ now = () => new Date() }: ServerOptions = {}): Mc
       title: 'List unreleased changes',
       description:
         'Lists the commits made since the latest semver tag of a local git repository, read as ' +
-        'Conventional Commits: type, scope, breaking flag, the trailing pull request number, and every pull request the message mentions.',
+        'Conventional Commits: type, scope, breaking flag, the trailing pull request number, every pull request the message mentions, ' +
+        'and the message body (up to 1,000 characters), which often explains the change or what a breaking change means for users.',
       inputSchema: repoPathInput,
       outputSchema: { lastTag: z.string().nullable(), commits: z.array(commitSchema) },
       annotations: READ_ONLY,

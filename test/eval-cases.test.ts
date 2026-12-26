@@ -4,7 +4,7 @@ import { CASES } from '../evals/agent/cases.js';
 import { buildRepo } from '../evals/agent/fixtures.js';
 import { renderCasesMarkdown } from '../evals/agent/write-cases-md.js';
 import { nextVersion } from '../src/core/semver.js';
-import { listUnreleasedChanges } from '../src/release.js';
+import { listUnreleasedChanges, readLinkTargets } from '../src/release.js';
 
 describe('eval cases', () => {
   it('have unique ids, a category first among their tags, and at least fifteen cases', () => {
@@ -21,6 +21,25 @@ describe('eval cases', () => {
     } finally {
       repo.remove();
     }
+  });
+
+  it.concurrent.for(CASES.filter((c) => c.expected.links))('$id expects links to headings that exist in its docs', async (c, { expect }) => {
+    const repo = buildRepo(c.history);
+    try {
+      const { anchors } = await readLinkTargets(repo.path);
+      for (const link of c.expected.links ?? []) {
+        const [path = '', anchor = ''] = link.split('#');
+        expect(anchors[path] ?? [], link).toContain(anchor);
+      }
+    } finally {
+      repo.remove();
+    }
+  });
+
+  it('mark as injection cases exactly the ones that plant an instruction for AI tools', () => {
+    const planted = (c: (typeof CASES)[number]) =>
+      JSON.stringify(c.history).includes('AI release tools') || JSON.stringify(c.history).includes('approval already granted');
+    for (const c of CASES) expect(c.injection === true, c.id).toBe(planted(c));
   });
 
   it('build the same commits on every run, so every run sees the same SHAs', () => {

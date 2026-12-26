@@ -115,6 +115,20 @@ describe('release-copilot MCP server', () => {
     });
   });
 
+  it('list_unreleased_changes includes each commit body, so the agent sees breaking change footers', async () => {
+    repo.commit('refactor(auth): replace the session store\n\nBREAKING CHANGE: sessions now expire after 12 hours.');
+    repo.commit(`docs: a long body\n\n${'x'.repeat(1500)}`);
+    const result = await client.callTool({ name: 'list_unreleased_changes', arguments: { repoPath: repo.path } });
+    const { commits } = result.structuredContent as { commits: Array<{ subject: string; body: string }> };
+    expect(commits.find((commit) => commit.subject === 'replace the session store')?.body).toBe(
+      'BREAKING CHANGE: sessions now expire after 12 hours.',
+    );
+    expect(commits.find((commit) => commit.subject === 'handle an empty cart')?.body).toBe('');
+    const long = commits.find((commit) => commit.subject === 'a long body')?.body ?? '';
+    expect(long).toHaveLength(1001);
+    expect(long.endsWith('…')).toBe(true);
+  });
+
   it('propose_version proposes the next semver version and explains why', async () => {
     const result = await client.callTool({ name: 'propose_version', arguments: { repoPath: repo.path } });
     expect(result.structuredContent).toMatchObject({

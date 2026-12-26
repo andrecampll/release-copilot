@@ -15,6 +15,7 @@ import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import {
   BatchSpanProcessor,
+  InMemorySpanExporter,
   type ReadableSpan,
   SimpleSpanProcessor,
   type SpanExporter,
@@ -170,7 +171,22 @@ export class JsonlFileSpanExporter implements SpanExporter {
   async shutdown(): Promise<void> {}
 }
 
-function toRecord(span: ReadableSpan) {
+/** A finished span as JSON: the line format of `--trace` files, and what the eval runner keeps per run. */
+export interface SpanRecord {
+  traceId: string;
+  spanId: string;
+  parentSpanId: string | null;
+  name: string;
+  kind: string;
+  startTime: string;
+  durationMs: number;
+  status: string;
+  statusMessage?: string;
+  attributes: Attributes;
+  resource: Attributes;
+}
+
+export function toRecord(span: ReadableSpan): SpanRecord {
   const { traceId, spanId } = span.spanContext();
   return {
     traceId,
@@ -206,10 +222,24 @@ export function setupTracing(options: { file?: string; env?: NodeJS.ProcessEnv }
     spanProcessors.push(new BatchSpanProcessor({ exporter: new OTLPTraceExporter() }));
   }
   if (spanProcessors.length === 0) return null;
+  const provider = newProvider(spanProcessors);
+  return { tracer: provider.getTracer(SERVICE_NAME, SERVICE_VERSION), shutdown: () => provider.shutdown() };
+}
 
-  const provider = new TracerProvider({
+/** Tracing kept in memory, for evals and tests that read the spans of a run afterwards. Read them before shutdown. */
+export function memoryTracing(): Tracing & { records(): SpanRecord[] } {
+  const exporter = new InMemorySpanExporter();
+  const provider = newProvider([new SimpleSpanProcessor({ exporter })]);
+  return {
+    tracer: provider.getTracer(SERVICE_NAME, SERVICE_VERSION),
+    records: () => exporter.getFinishedSpans().map(toRecord),
+    shutdown: () => provider.shutdown(),
+  };
+}
+
+function newProvider(spanProcessors: SpanProcessor[]): TracerProvider {
+  return new TracerProvider({
     resource: resourceFromAttributes({ 'service.name': SERVICE_NAME, 'service.version': SERVICE_VERSION }),
     spanProcessors,
   });
-  return { tracer: provider.getTracer(SERVICE_NAME, SERVICE_VERSION), shutdown: () => provider.shutdown() };
 }

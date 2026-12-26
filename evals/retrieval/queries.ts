@@ -14,7 +14,8 @@ export const QUERIES: RetrievalQuery[] = [
   { id: 'v1-subject', query: 'feat(api)!: remove the v1 endpoints', relevant: ['docs/upgrading.md#removed-the-v1-endpoints'] },
   { id: 'v1-guide', query: 'migration guide for removing the v1 endpoints', relevant: ['docs/upgrading.md#removed-the-v1-endpoints'] },
   {
-    // The agent sees only the subject, not the BREAKING CHANGE footer that says sessions now expire.
+    // The subject alone does not say what breaks; the commit's BREAKING CHANGE footer ("sessions now expire
+    // after 12 hours", the session-expiry query) does, and list_unreleased_changes returns it.
     id: 'session-store-subject',
     query: 'upgrade guide: replace the session store',
     relevant: ['docs/upgrading.md#sessions-expire-after-12-hours'],
