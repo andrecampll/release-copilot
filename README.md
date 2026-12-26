@@ -8,7 +8,7 @@ The goal is to show how to put coding agents in the loop of real delivery work w
 
 ![Terminal recording: the agent lists the changes, proposes 3.0.0, searches the docs twice, asks the person to approve the tag with its notes and a link to the upgrade guide, and creates the tag after the person types yes](docs/demo.gif)
 
-*A real run on a sample repository (the `docs-migration-link` eval case), recorded on December 26, 2026 with Claude Opus 5.5 at medium effort. Waiting for the model is shortened: the run took 20 seconds and cost about US$ 0.05.*
+*A real run on a sample repository (the `docs-migration-link` eval case), recorded on December 26, 2026 with Claude Opus 5.5 at medium effort. Waiting for the model is shortened: the run took 20 seconds and cost about US$ 0.05. [How it was recorded](#record-the-demo).*
 
 The [showcase page](https://andrecampll.github.io/release-copilot/) shows the measured results and replays every eval run step by step. [What the evals caught](docs/what-the-evals-caught.md) walks through what the runs found and what changed because of it.
 
@@ -140,6 +140,23 @@ Results go to `.claude/hillclimb/release-agent/baseline/` (or `v1/`, `v2/` with 
 
 `dashboard/index.html` presents the project with its measured results: the headline numbers of the latest eval run beside the run before it, a replay of any run step by step (the tool calls, what each returned, the notes the tag carried, how the run was graded and, for runs recorded with spans, a timeline), every run with its cost and time, the retrieval eval before and after the changelog fix, and the guardrail cases. It reads its data from `dashboard/data.js`, which `npm run dashboard` writes from the eval results in `.claude/hillclimb/release-agent`, the retrieval eval and the test list, without calling the API. Rerun it after each eval run, then open the page in a browser; it needs no server. `.github/workflows/pages.yml` publishes the page and its data to [GitHub Pages](https://andrecampll.github.io/release-copilot/) whenever either changes on `main`.
 
+## Record the demo
+
+`docs/demo.gif` comes from a real run, recorded with the scripts in `scripts/demo`. They need Python 3.9 or later with Pillow (`pip install pillow`) and a monospace font: Menlo on macOS, DejaVu Sans Mono on Linux, or any other passed with `--font`.
+
+```sh
+npm run build
+npx tsx scripts/demo/make-repo.ts /tmp/acme-client     # the docs-migration-link eval case as a repository
+python3 scripts/demo/record.py /tmp/demo.json -- node dist/index.js release /tmp/acme-client
+python3 scripts/demo/render.py /tmp/demo.json docs/demo.gif
+rm -rf /tmp/acme-client
+```
+
+- `record.py` runs the command in a pseudo-terminal, so the CLI asks for approval there, as it would ask a person, and saves the output with the time each chunk arrived. When the approval request appears, it leaves it on screen for 3 seconds, then types "yes". The run is billed like any other.
+- `render.py` replays the recording through a small terminal emulator and writes the GIF. Waits for the model are shortened to 1.2 seconds (`--idle`); the approval request stays up for up to 4 seconds and the last frame for 6.
+- `scripts/demo/recording.json` is the recording behind the current GIF, so the GIF can be rendered again, in another style for example, without a new run: `python3 scripts/demo/render.py scripts/demo/recording.json docs/demo.gif`.
+- To check the scripts without calling the API, record `node scripts/demo/fake-release.mjs` instead of the CLI.
+
 ## Design
 
 - `src/core`: pure functions (commit parsing, version math, notes rendering, docs chunking and BM25 search), fully unit-tested.
@@ -152,6 +169,7 @@ Results go to `.claude/hillclimb/release-agent/baseline/` (or `v1/`, `v2/` with 
 - `evals/agent`: the agent eval suite: fixture repositories, cases, grading, the judge and the runner.
 - `evals/retrieval`: the docs search eval: a docs corpus, labeled queries and the metrics.
 - `dashboard`: the showcase page, and the script that collects its data from the evals.
+- `scripts/demo`: the scripts that build the demo's sample repository, record a run and render it as a GIF.
 
 ## Roadmap
 
