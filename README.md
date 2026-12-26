@@ -52,7 +52,7 @@ npm run build
 node dist/index.js release /path/to/repo
 ```
 
-The agent reads the changes, proposes the version, may rewrite the drafted notes for readers, checks them, and asks you on the terminal before it creates the tag. It never pushes. Options: `--effort low|medium|high|xhigh|max` (default `medium`) and `--max-turns N` (default 12).
+The agent reads the changes, proposes the version, may rewrite the drafted notes for readers, checks them, and asks you on the terminal before it creates the tag. It never pushes. Options: `--effort low|medium|high|xhigh|max` (default `medium`), `--max-turns N` (default 12) and `--trace FILE` (see [Tracing](#tracing)).
 
 It calls Claude Opus 5.5 (`claude-opus-5-5`) through the Messages API, so it needs Claude API credentials: sign in with `ant auth login`, or set `ANTHROPIC_API_KEY`. Each run is billed to that account, and the agent prints the tokens it used.
 
@@ -63,6 +63,20 @@ How the agent works:
 - The loop is written out instead of using the SDK's tool runner, so every request, tool call and stop reason passes through code that can check and record it. It runs no tool from a refused or cut-off turn, sends tool errors back to the model, answers parallel tool calls in one message, sends each assistant turn back unchanged, and stops after the turn limit.
 - Requests use adaptive thinking with an explicit effort level, cache the prompt prefix, and opt into server-side fallbacks: when Claude declines a request, the API re-runs it on the model Anthropic recommends for that refusal category.
 - The tests drive the loop with a scripted model against throwaway repositories, so they never call the API.
+
+### Tracing
+
+`--trace run.jsonl` writes the run's OpenTelemetry spans to a file, one JSON object per line, with no collector needed. To send them to a collector or a tracing backend instead, or as well, set the standard `OTEL_EXPORTER_OTLP_ENDPOINT` (or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`) and, if the backend needs it, `OTEL_EXPORTER_OTLP_HEADERS`; the spans go over OTLP/HTTP.
+
+The spans follow the [OpenTelemetry GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai):
+
+| Span | Kind | What it records |
+|---|---|---|
+| `invoke_agent release-copilot` | internal | The run: model, outcome, turns, the tag's result and the run's token totals. |
+| `chat claude-opus-5-5` | client | Each model call: requested and served model, effort, response id, stop reason, and tokens (input with cache reads and writes added back, cache reads, cache writes, output). |
+| `execute_tool <name>` | internal | Each tool call: tool name and call id, marked as an error when the tool failed. |
+
+They record no prompt, release notes, repository path or tool content, so a trace can be shared without the repository's contents.
 
 ## Evaluate the agent
 
@@ -95,7 +109,7 @@ Results go to `.claude/hillclimb/release-agent/baseline/`: one row per case and 
 - `src/git`: a thin wrapper around the git CLI, tested against throwaway repositories.
 - `src/release.ts`: the release plan a person approves, and the code that applies exactly that plan.
 - `src/server.ts`: the MCP tool definitions and the approval gate, tested end to end with an in-memory MCP client.
-- `src/agent`: the agent loop, the in-process MCP connection and the terminal interface.
+- `src/agent`: the agent loop, its OpenTelemetry tracing, the in-process MCP connection and the terminal interface.
 - `src/cli.ts` and `src/index.ts`: the command line. With no arguments it serves MCP on stdio.
 - `evals/agent`: the agent eval suite: fixture repositories, cases, grading, the judge and the runner.
 
@@ -103,7 +117,7 @@ Results go to `.claude/hillclimb/release-agent/baseline/`: one row per case and 
 
 1. **Skeleton and read-only tools** (done).
 2. **Human gates, evals and the agent** (done): the gated tag tool, the notes evals, the agent, its eval suite and a first baseline.
-3. **Tracing and retrieval:** traces for every tool call and model call (Langfuse or OpenTelemetry), and release notes enriched with context retrieved from the repository's docs, with retrieval evals.
+3. **Tracing and retrieval:** OpenTelemetry spans for the run, every model call and every tool call are done. Next: release notes enriched with context retrieved from the repository's docs, with retrieval evals.
 4. **Publish:** a demo, a write-up of what the evals caught, and a portfolio case study.
 
 ## License

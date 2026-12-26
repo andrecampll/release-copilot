@@ -26,4 +26,5 @@ Run the tests and the type check before you call a change done.
 - Pushing stays with the person. Do not add a tool that pushes to a remote.
 - The agent reaches the tools only through MCP, and approval requests go to the person, never to the model. Do not add a way for the agent to approve its own tag, such as an auto-approve option.
 - Run git with `execFile` and an argument array, never through a shell.
+- Spans carry no prompt, notes, repository path or tool content. Keep it that way: a trace must be safe to share without the repository.
 - No secrets, tokens or company data in code, tests or fixtures.
