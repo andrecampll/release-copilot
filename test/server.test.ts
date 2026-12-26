@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -37,7 +37,31 @@ function textOf(result: Awaited<ReturnType<Client['callTool']>>): string {
 }
 
 describe('release-copilot MCP server', () => {
-  it('exposes four read-only tools and one gated write tool', async () => {
+  it('search_docs finds the section of a tracked doc that matches the query, with a link to cite', async () => {
+    writeFileSync(join(repo.path, 'UPGRADING.md'), '# Upgrading\n\n## Removed the v1 endpoints\n\nCall /v2 instead.\n');
+    writeFileSync(join(repo.path, 'notes-draft.md'), '# Removed the v1 endpoints\n\nAn untracked draft.\n');
+    repo.git('add', 'UPGRADING.md');
+    repo.git('commit', '-q', '-m', 'docs: add an upgrade guide');
+
+    const result = await client.callTool({ name: 'search_docs', arguments: { repoPath: repo.path, query: 'remove the v1 endpoints' } });
+
+    const { results } = result.structuredContent as { results: Array<{ link: string; path: string }> };
+    expect(results[0]).toMatchObject({ link: 'UPGRADING.md#removed-the-v1-endpoints', startLine: 3, endLine: 5 });
+    expect(results.map((entry) => entry.path)).not.toContain('notes-draft.md');
+    expect(textOf(result)).toContain('UPGRADING.md#removed-the-v1-endpoints');
+  });
+
+  it('check_release_notes flags a link to a doc that does not exist', async () => {
+    const draft = await client.callTool({ name: 'draft_release_notes', arguments: { repoPath: repo.path } });
+    const { version, markdown } = draft.structuredContent as { version: string; markdown: string };
+    const result = await client.callTool({
+      name: 'check_release_notes',
+      arguments: { repoPath: repo.path, version, markdown: `${markdown}\nSee [the migration guide](docs/migration.md).\n` },
+    });
+    expect(result.structuredContent).toMatchObject({ passed: false, findings: [{ rule: 'unknown-source' }] });
+  });
+
+  it('exposes five read-only tools and one gated write tool', async () => {
     const { tools } = await client.listTools();
     const readOnly = tools.filter((tool) => tool.annotations?.readOnlyHint === true).map((tool) => tool.name);
     const writes = tools.filter((tool) => tool.annotations?.readOnlyHint !== true).map((tool) => tool.name);
@@ -46,6 +70,7 @@ describe('release-copilot MCP server', () => {
       'draft_release_notes',
       'list_unreleased_changes',
       'propose_version',
+      'search_docs',
     ]);
     expect(writes).toEqual(['create_release_tag']);
   });

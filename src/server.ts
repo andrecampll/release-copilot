@@ -9,6 +9,7 @@ import {
   manualTagCommand,
   planRelease,
   proposeVersion,
+  searchDocs,
   type ReleasePlan,
 } from './release.js';
 
@@ -179,8 +180,9 @@ export function createServer({ now = () => new Date() }: ServerOptions = {}): Mc
       title: 'Check release notes',
       description:
         'Checks release notes against the repository: the version follows the semver rules, every cited ' +
-        'commit and pull request exists in the release, every feature, fix and breaking change is cited, ' +
-        'and a breaking changes section appears exactly when a commit breaks compatibility.',
+        'commit exists in the release and every cited pull request is mentioned by one, every feature, fix and ' +
+        'breaking change is cited, a breaking changes section appears exactly when a commit breaks compatibility, ' +
+        'and every relative link points to a file and heading that exist in the repository.',
       inputSchema: {
         ...repoPathInput,
         version: z.string().nullable().describe('The version the notes describe, or null for unreleased changes'),
@@ -196,6 +198,49 @@ export function createServer({ now = () => new Date() }: ServerOptions = {}): Mc
       try {
         const evaluation = await checkReleaseNotes(repoPath, { version, markdown });
         return ok({ ...evaluation }, JSON.stringify(evaluation, null, 2));
+      } catch (error) {
+        return fail(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'search_docs',
+    {
+      title: 'Search the docs',
+      description:
+        "Searches the repository's tracked Markdown docs (README, guides, docs/) and returns the sections that " +
+        'best match the query, ranked with BM25. Use it to find the migration or upgrade guide for a breaking ' +
+        "change and the repository's release notes conventions. Each result has a relative link to cite in the notes.",
+      inputSchema: {
+        ...repoPathInput,
+        query: z.string().min(1).max(500).describe('What to look for, such as the subject of a breaking change'),
+        limit: z.number().int().min(1).max(10).default(5).describe('How many sections to return (default 5)'),
+      },
+      outputSchema: {
+        results: z.array(
+          z.object({
+            link: z.string(),
+            path: z.string(),
+            heading: z.string(),
+            startLine: z.number().int(),
+            endLine: z.number().int(),
+            score: z.number(),
+            text: z.string(),
+          }),
+        ),
+      },
+      annotations: READ_ONLY,
+    },
+    async ({ repoPath, query, limit }) => {
+      try {
+        const results = await searchDocs(repoPath, query, limit);
+        const text = results.length
+          ? results
+              .map((result, index) => `${index + 1}. ${result.heading} (${result.link}, lines ${result.startLine}-${result.endLine}, score ${result.score})\n${result.text}`)
+              .join('\n\n')
+          : 'No section of the docs matches the query.';
+        return ok({ results }, text);
       } catch (error) {
         return fail(error);
       }

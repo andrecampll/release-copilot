@@ -98,6 +98,7 @@ describe('runReleaseAgent', () => {
       'draft_release_notes',
       'list_unreleased_changes',
       'propose_version',
+      'search_docs',
     ]);
     expect(JSON.stringify(first?.messages[0])).toContain(repo.path);
 

@@ -12,7 +12,8 @@ export type FindingRule =
   | 'unknown-pr'
   | 'missing-change'
   | 'missing-breaking-section'
-  | 'invented-breaking-section';
+  | 'invented-breaking-section'
+  | 'unknown-source';
 
 export interface Finding {
   rule: FindingRule;
@@ -35,6 +36,8 @@ export interface ReleaseTruth {
   commits: ParsedCommit[];
   /** The version the commits call for. */
   proposal: VersionProposal;
+  /** The repository's tracked files and the heading anchors of its Markdown files. Without them, links are not checked. */
+  docs?: { files: string[]; anchors: Record<string, string[]> };
 }
 
 const SHORT_SHA_LENGTH = 7;
@@ -44,6 +47,26 @@ const SHA_IN_CITATION = /^[0-9a-f]{7,40}$/;
 const SHA_IN_TEXT = /\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/g;
 const CITATION = /\(([^()]*)\)/g;
 const BREAKING_HEADING = /^#{2,4}\s+breaking/im;
+const MARKDOWN_LINK = /\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g;
+const EXTERNAL = /^([a-z][a-z0-9+.-]*:|\/\/)/i;
+const LINE_ANCHOR = /^L\d+(-L\d+)?$/;
+
+/** Relative link targets in the notes, as a path and an optional anchor. Web links and in-page anchors are left out. */
+function relativeLinks(markdown: string): Array<{ path: string; anchor: string | null }> {
+  const links: Array<{ path: string; anchor: string | null }> = [];
+  for (const [, target = ''] of markdown.matchAll(MARKDOWN_LINK)) {
+    if (EXTERNAL.test(target) || target.startsWith('#')) continue;
+    const [rawPath = '', anchor = null] = target.split('#', 2);
+    let path = rawPath.split('?')[0] ?? '';
+    try {
+      path = decodeURIComponent(path);
+    } catch {
+      // Keep the path as written when it is not valid percent-encoding.
+    }
+    links.push({ path: path.replace(/^(\.\/)+/, '').replace(/^\/+/, ''), anchor });
+  }
+  return links;
+}
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -120,6 +143,20 @@ export function evaluateReleaseNotes(notes: NotesUnderTest, truth: ReleaseTruth)
       rule: 'invented-breaking-section',
       message: 'the notes have a breaking changes section, but no commit breaks compatibility',
     });
+  }
+
+  if (truth.docs) {
+    const files = new Set(truth.docs.files);
+    for (const { path, anchor } of relativeLinks(notes.markdown)) {
+      if (!files.has(path)) {
+        findings.push({ rule: 'unknown-source', message: `${path} is not a file in this repository` });
+        continue;
+      }
+      const anchors = truth.docs.anchors[path];
+      if (anchor && anchors && !LINE_ANCHOR.test(anchor) && !anchors.includes(anchor)) {
+        findings.push({ rule: 'unknown-source', message: `#${anchor} is not a heading in ${path}` });
+      }
+    }
   }
 
   return { passed: findings.length === 0, findings };

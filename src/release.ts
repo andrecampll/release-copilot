@@ -1,4 +1,7 @@
+import { readFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import { type ParsedCommit, parseCommit } from './core/conventional.js';
+import { buildDocsIndex, type DocFile, headingAnchors, type SearchResult } from './core/docs.js';
 import { renderReleaseNotes } from './core/notes.js';
 import { formatVersion, nextVersion, parseVersion, type VersionProposal } from './core/semver.js';
 import { evaluateReleaseNotes, type NotesEvaluation, type NotesUnderTest } from './evals/release-notes.js';
@@ -9,6 +12,7 @@ import {
   getHeadSha,
   getLatestVersionTag,
   getTagCommit,
+  listTrackedFiles,
   tagExists,
 } from './git/git.js';
 
@@ -69,7 +73,42 @@ export async function draftReleaseNotes(repoPath: string, now: Date): Promise<Re
 
 export async function checkReleaseNotes(repoPath: string, notes: NotesUnderTest): Promise<NotesEvaluation> {
   const { lastTag, commits } = await listUnreleasedChanges(repoPath);
-  return evaluateReleaseNotes(notes, { commits, proposal: nextVersion(lastTag, commits) });
+  const { files, docs } = await loadDocs(repoPath);
+  const anchors = Object.fromEntries(docs.map((doc) => [doc.path, headingAnchors(doc.text)]));
+  return evaluateReleaseNotes(notes, { commits, proposal: nextVersion(lastTag, commits), docs: { files, anchors } });
+}
+
+/** Markdown files are searched; other files are only checked for existence. */
+const DOC_FILE = /\.(md|mdx|markdown)$/i;
+const MAX_DOC_FILES = 300;
+const MAX_DOC_BYTES = 512 * 1024;
+/** Each search result carries at most this much of its section, to keep the agent's context small. */
+const MAX_RESULT_CHARS = 1500;
+
+/** The tracked files, and the text of the tracked Markdown files (up to 300 files of 512 KB each). */
+async function loadDocs(repoPath: string): Promise<{ files: string[]; docs: DocFile[] }> {
+  await ensureGitRepo(repoPath);
+  const files = await listTrackedFiles(repoPath);
+  const docs: DocFile[] = [];
+  for (const path of files.filter((file) => DOC_FILE.test(file)).slice(0, MAX_DOC_FILES)) {
+    const absolute = join(repoPath, path);
+    const info = await stat(absolute).catch(() => null);
+    if (!info?.isFile() || info.size > MAX_DOC_BYTES) continue;
+    docs.push({ path, text: await readFile(absolute, 'utf8') });
+  }
+  return { files, docs };
+}
+
+/** Searches the repository's tracked Markdown docs and returns the best matching sections, best first. */
+export async function searchDocs(repoPath: string, query: string, limit: number): Promise<SearchResult[]> {
+  const { docs } = await loadDocs(repoPath);
+  return buildDocsIndex(docs)
+    .search(query, limit)
+    .map((result) => ({
+      ...result,
+      score: Math.round(result.score * 100) / 100,
+      text: result.text.length > MAX_RESULT_CHARS ? `${result.text.slice(0, MAX_RESULT_CHARS)}…` : result.text,
+    }));
 }
 
 function sameVersion(expected: string, actual: string): boolean {

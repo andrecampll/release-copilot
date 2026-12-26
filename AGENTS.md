@@ -18,6 +18,7 @@ Run the tests and the type check before you call a change done.
 - Commit messages follow Conventional Commits. This repository releases itself with its own tools.
 - Tests never call the Claude API: drive the agent with the scripted model in `test/helpers/model.ts`, and the eval harness with the fakes in `evals/agent/fakes.ts`.
 - Eval cases live in `evals/agent/cases.ts`. After changing them, run `npx tsx evals/agent/write-cases-md.ts`; a test fails while `cases.md` is out of date.
+- `npm run eval:retrieval` measures the docs search offline. After changing `src/core/docs.ts`, run it; `test/retrieval-evals.test.ts` keeps the measured numbers. Raise them when the search improves, and never lower them without saying why.
 - `npm run eval:agent` and `npm run eval:judge-audit` call the Claude API and are billed: run them only when the person asks. Passing `--approve-harness` is the person's decision, not the agent's.
 
 ## Safety rules

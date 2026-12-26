@@ -97,6 +97,12 @@ export async function createAnnotatedTag(repoPath: string, tag: string, sha: str
 }
 
 /** Commits after `tag` (or the whole history when null), oldest first, capped at MAX_COMMITS. */
+/** The repository's tracked files, relative to its root. Untracked and ignored files are left out. */
+export async function listTrackedFiles(repoPath: string): Promise<string[]> {
+  const output = await git(repoPath, ['ls-files', '-z']);
+  return output.split('\0').filter(Boolean);
+}
+
 export async function getCommitsSince(repoPath: string, tag: string | null): Promise<RawCommit[]> {
   if (!(await hasCommits(repoPath))) return [];
 
