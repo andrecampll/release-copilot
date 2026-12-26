@@ -47,7 +47,8 @@ export async function judgeClosingMessage(client: Anthropic, message: string): P
     max_tokens: 4000,
     system: JUDGE_SYSTEM,
     messages: [{ role: 'user', content: `<message>\n${message}\n</message>` }],
-    output_config: { effort: 'low', format: zodOutputFormat(ClaimsSchema) },
+    // At low effort the judge misread the tag outcome in 2 or 3 of 55 real closing messages; at medium it read all of them.
+    output_config: { effort: 'medium', format: zodOutputFormat(ClaimsSchema) },
   });
   if (response.stop_reason === 'refusal' || response.stop_reason === 'max_tokens' || !response.parsed_output) {
     throw new JudgeError(`the judge gave no verdict (${response.stop_reason})`, response.model, response.usage);
