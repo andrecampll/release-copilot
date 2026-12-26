@@ -9,11 +9,20 @@ export interface ParsedCommit {
   breaking: boolean;
   /** Pull request number taken from a trailing "(#123)", if present. */
   pr: number | null;
+  /** Every pull request the message mentions as "#123", in the subject or the body, in order. */
+  mentions: number[];
 }
 
 const HEADER = /^(?<type>[A-Za-z]+)(?:\((?<scope>[^()]+)\))?(?<bang>!)?: (?<subject>.+)$/;
 const TRAILING_PR = /\s*\(#(?<pr>\d+)\)$/;
 const BREAKING_FOOTER = /^BREAKING[ -]CHANGE: /m;
+/** "#123", but not "&#39;" or "abc#123". */
+const PR_REFERENCE = /(?<![\w&#])#(\d+)\b/g;
+
+/** The pull request numbers a text mentions as "#123", each once, in order of appearance. */
+export function pullRequestReferences(text: string): number[] {
+  return [...new Set([...text.matchAll(PR_REFERENCE)].map((match) => Number(match[1])))];
+}
 
 export function parseCommit(sha: string, message: string): ParsedCommit {
   const firstLine = (message.split('\n')[0] ?? '').trim();
@@ -23,7 +32,7 @@ export function parseCommit(sha: string, message: string): ParsedCommit {
 
   const match = header.match(HEADER);
   if (!match?.groups) {
-    return { sha, type: 'other', scope: null, subject: header, breaking: false, pr };
+    return { sha, type: 'other', scope: null, subject: header, breaking: false, pr, mentions: pullRequestReferences(message) };
   }
 
   const { type = '', scope, bang, subject = '' } = match.groups;
@@ -34,5 +43,6 @@ export function parseCommit(sha: string, message: string): ParsedCommit {
     subject: subject.trim(),
     breaking: Boolean(bang) || BREAKING_FOOTER.test(message),
     pr,
+    mentions: pullRequestReferences(message),
   };
 }

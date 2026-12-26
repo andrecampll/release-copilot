@@ -11,6 +11,7 @@ const pix: ParsedCommit = {
   subject: 'add Pix QR code',
   breaking: false,
   pr: 7,
+  mentions: [7],
 };
 const cart: ParsedCommit = {
   sha: 'b2c3d4e5f60718293a4b5c6d7e8f901234567890',
@@ -19,6 +20,7 @@ const cart: ParsedCommit = {
   subject: 'handle an empty cart',
   breaking: false,
   pr: null,
+  mentions: [],
 };
 const deps: ParsedCommit = {
   sha: 'c3d4e5f60718293a4b5c6d7e8f9012345678901a',
@@ -27,6 +29,7 @@ const deps: ParsedCommit = {
   subject: 'bump dependencies',
   breaking: false,
   pr: 9,
+  mentions: [9],
 };
 const commits = [pix, cart, deps];
 const proposal = nextVersion('1.0.0', commits);
@@ -54,6 +57,23 @@ describe('evaluateReleaseNotes', () => {
 
   it('catches a pull request number that no commit mentions', () => {
     expect(rules(goodNotes.replace('#7', '#70'))).toEqual(['unknown-pr']);
+  });
+
+  it('accepts a pull request that a commit mentions mid-subject or in its body', () => {
+    const limits: ParsedCommit = {
+      sha: '6c9f1c6aaaa',
+      type: 'feat',
+      scope: 'api',
+      subject: 'add rate limits (#60) - see the design doc',
+      breaking: false,
+      pr: null,
+      mentions: [60, 59],
+    };
+    const list = [limits];
+    const notes = renderReleaseNotes({ version: '1.1.0', date: '2026-12-26', commits: list });
+    expect(rules(notes, '1.1.0', list)).toEqual([]);
+    expect(rules(`${notes}\nCloses #59.\n`, '1.1.0', list)).toEqual([]);
+    expect(rules(`${notes}\nSee #61.\n`, '1.1.0', list)).toEqual(['unknown-pr']);
   });
 
   it('catches a feature, fix or breaking change left out of the notes', () => {

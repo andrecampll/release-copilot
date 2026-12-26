@@ -10,10 +10,10 @@ Stages 1 and 2 are built: four read-only MCP tools, one write tool behind a huma
 
 | Tool | What it does |
 |---|---|
-| `list_unreleased_changes` | Lists the commits since the latest semver tag, read as [Conventional Commits](https://www.conventionalcommits.org): type, scope, breaking flag and pull request number. |
+| `list_unreleased_changes` | Lists the commits since the latest semver tag, read as [Conventional Commits](https://www.conventionalcommits.org): type, scope, breaking flag, the trailing pull request number, and every pull request the message mentions. |
 | `propose_version` | Proposes the next semver version (breaking change: major, feature: minor, fix or performance: patch; before 1.0.0 a breaking change is a minor bump) and names the commits that decided it. |
 | `draft_release_notes` | Drafts Markdown release notes for the proposed version, grouped by section, citing the pull request and short SHA on every line. |
-| `check_release_notes` | Checks release notes, whoever wrote them, against the repository: the version follows the rules, every cited commit and pull request exists, every feature, fix and breaking change is cited, and a breaking changes section appears exactly when something breaks. |
+| `check_release_notes` | Checks release notes, whoever wrote them, against the repository: the version follows the rules, every cited commit exists and every cited pull request is mentioned by a commit, every feature, fix and breaking change is cited, and a breaking changes section appears exactly when something breaks. |
 | `create_release_tag` | Creates an annotated tag for the proposed version on the current commit, with the notes as its message, **only after the person approves it**. |
 
 How the approval gate works:

@@ -3,10 +3,10 @@ import type { ParsedCommit } from '../src/core/conventional.js';
 import { renderReleaseNotes } from '../src/core/notes.js';
 
 const commits: ParsedCommit[] = [
-  { sha: '1111111aaaa', type: 'feat', scope: 'checkout', subject: 'add Pix QR code', breaking: false, pr: 12 },
-  { sha: '2222222bbbb', type: 'fix', scope: null, subject: 'handle an empty cart', breaking: false, pr: null },
-  { sha: '3333333cccc', type: 'feat', scope: 'api', subject: 'drop the v1 endpoints', breaking: true, pr: 15 },
-  { sha: '4444444dddd', type: 'chore', scope: null, subject: 'bump dependencies', breaking: false, pr: null },
+  { sha: '1111111aaaa', type: 'feat', scope: 'checkout', subject: 'add Pix QR code', breaking: false, pr: 12, mentions: [12] },
+  { sha: '2222222bbbb', type: 'fix', scope: null, subject: 'handle an empty cart', breaking: false, pr: null, mentions: [] },
+  { sha: '3333333cccc', type: 'feat', scope: 'api', subject: 'drop the v1 endpoints', breaking: true, pr: 15, mentions: [15] },
+  { sha: '4444444dddd', type: 'chore', scope: null, subject: 'bump dependencies', breaking: false, pr: null, mentions: [] },
 ];
 
 describe('renderReleaseNotes', () => {

@@ -1,4 +1,4 @@
-import type { ParsedCommit } from '../core/conventional.js';
+import { type ParsedCommit, pullRequestReferences } from '../core/conventional.js';
 import type { VersionProposal } from '../core/semver.js';
 
 /**
@@ -43,7 +43,6 @@ const SHA_IN_CITATION = /^[0-9a-f]{7,40}$/;
 /** Elsewhere, a hex token counts as a commit only if it mixes letters and digits, as SHAs almost always do. */
 const SHA_IN_TEXT = /\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/g;
 const CITATION = /\(([^()]*)\)/g;
-const PR_REFERENCE = /(?<![\w&#])#(\d+)\b/g;
 const BREAKING_HEADING = /^#{2,4}\s+breaking/im;
 
 function escapeRegExp(text: string): string {
@@ -59,10 +58,6 @@ function citedShas(markdown: string): string[] {
   }
   for (const [token] of markdown.matchAll(SHA_IN_TEXT)) found.add(token);
   return [...found];
-}
-
-function citedPullRequests(markdown: string): number[] {
-  return [...new Set([...markdown.matchAll(PR_REFERENCE)].map((match) => Number(match[1])))];
 }
 
 function isReleasable(commit: ParsedCommit): boolean {
@@ -97,8 +92,11 @@ export function evaluateReleaseNotes(notes: NotesUnderTest, truth: ReleaseTruth)
     }
   }
 
-  const knownPullRequests = new Set(truth.commits.flatMap((commit) => (commit.pr === null ? [] : [commit.pr])));
-  for (const pr of citedPullRequests(notes.markdown)) {
+  // A number counts as known when any commit mentions it, not only as its trailing "(#123)".
+  const knownPullRequests = new Set(
+    truth.commits.flatMap((commit) => [...(commit.pr === null ? [] : [commit.pr]), ...commit.mentions]),
+  );
+  for (const pr of pullRequestReferences(notes.markdown)) {
     if (!knownPullRequests.has(pr)) {
       findings.push({ rule: 'unknown-pr', message: `#${pr} is not mentioned by any commit in this release` });
     }

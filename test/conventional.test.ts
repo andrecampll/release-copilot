@@ -10,6 +10,7 @@ describe('parseCommit', () => {
       subject: 'add Pix QR code',
       breaking: false,
       pr: null,
+      mentions: [],
     });
   });
 
@@ -19,6 +20,12 @@ describe('parseCommit', () => {
       subject: 'handle an empty cart',
       pr: 42,
     });
+  });
+
+  it('records every pull request the message mentions, not only the trailing one', () => {
+    const message = 'feat(api): add rate limits (#60) - see the design doc (#61)\n\nCloses #59.';
+    expect(parseCommit('a1', message)).toMatchObject({ pr: 61, mentions: [60, 61, 59] });
+    expect(parseCommit('a1', 'feat(api): add rate limits (#60) - more text')).toMatchObject({ pr: null, mentions: [60] });
   });
 
   it('flags a breaking change marked with !', () => {
@@ -42,6 +49,7 @@ describe('parseCommit', () => {
       subject: 'Merge branch main into develop',
       breaking: false,
       pr: null,
+      mentions: [],
     });
   });
 
