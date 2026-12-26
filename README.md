@@ -6,11 +6,11 @@ An MCP server and an agent that take a pull request through a release flow: it r
 
 The goal is to show how to put coding agents in the loop of real delivery work with guardrails: read-only tools by default, explicit human gates, evals that check the agent's claims against the repository, and tracing of every step.
 
-The [showcase page](https://andrecampll.github.io/release-copilot/) shows the measured results and replays every eval run step by step.
+The [showcase page](https://andrecampll.github.io/release-copilot/) shows the measured results and replays every eval run step by step. [What the evals caught](docs/what-the-evals-caught.md) walks through what the runs found and what changed because of it.
 
 ## Status
 
-Stages 1 to 3 are built: five read-only MCP tools, one write tool behind a human approval gate, deterministic evals for release notes, an agent that runs the flow end to end on the Claude API, an eval suite for that agent with three measured runs (baseline, v1 and v2), OpenTelemetry tracing, a docs search with its own retrieval evals, and a showcase page published from `main`.
+All four stages of the [roadmap](#roadmap) are built, except a recorded demo: five read-only MCP tools, one write tool behind a human approval gate, deterministic evals for release notes, an agent that runs the flow end to end on the Claude API, an eval suite for that agent with three measured runs (baseline, v1 and v2), OpenTelemetry tracing, a docs search with its own retrieval evals, a showcase page published from `main`, and a [write-up of what the evals caught](docs/what-the-evals-caught.md).
 
 | Tool | What it does |
 |---|---|
@@ -153,8 +153,8 @@ Results go to `.claude/hillclimb/release-agent/baseline/` (or `v1/`, `v2/` with 
 
 1. **Skeleton and read-only tools** (done).
 2. **Human gates, evals and the agent** (done): the gated tag tool, the notes evals, the agent, its eval suite and a first baseline.
-3. **Tracing and retrieval:** OpenTelemetry spans for the run, every model call and every tool call, and the docs search with its retrieval eval, are done. Next: agent eval cases that need the docs (migration links, a repository's notes conventions, warnings about instructions hidden in commits), a new baseline, and a demo.
-4. **Publish:** a demo, a write-up of what the evals caught, and a portfolio case study.
+3. **Tracing and retrieval** (done): OpenTelemetry spans for the run, every model call and every tool call; the docs search with its retrieval eval; agent eval cases that need the docs (migration links, a repository's notes conventions, warnings about instructions hidden in commits); and two measured runs, v1 and v2.
+4. **Publish** (done, except the demo): the public repository, the showcase page on GitHub Pages, a [write-up of what the evals caught](docs/what-the-evals-caught.md) and a [portfolio case study](https://andrecampll.vercel.app/#side). Next: a recorded demo of a real run.
 
 ## License
 

@@ -212,7 +212,7 @@ footer code{font:13px var(--mono);color:var(--ink)}
         <h1 id="headline">A release agent, its evals and what they measured</h1>
         <p class="lede">Release copilot is a Claude agent that prepares the release of a git repository. It reads the commits, proposes the next semantic version, writes release notes that cite their sources, and creates the tag only after the person at the terminal approves. It works through an MCP server, so the approval gate and the checks on the notes hold whatever the model decides.</p>
         <p class="measured" id="measured"></p>
-        <p class="source"><a href="https://github.com/andrecampll/release-copilot">The code, the eval cases and the runner are on GitHub</a></p>
+        <p class="source">The <a href="https://github.com/andrecampll/release-copilot">code, the eval cases and the runner</a> are on GitHub, with a write-up of <a href="https://github.com/andrecampll/release-copilot/blob/main/docs/what-the-evals-caught.md">what the evals caught</a>.</p>
       </div>
       <div class="wall" id="wall" aria-label="Every eval run"></div>
     </div>
@@ -330,6 +330,8 @@ footer code{font:13px var(--mono);color:var(--ink)}
       <li><span class="num">#10</span><p><strong>Continuous integration</strong>Type check, tests and build on Node 20 and 22 for every pull request and every push to main.</p></li>
       <li><span class="num">#11</span><p><strong>No docs search where there are no docs</strong>v1 spent 67 of its 97 searches on repositories with no Markdown docs. The list tool now counts the docs and the agent skips the search when there are none; v2 searched only in the docs cases.</p></li>
       <li><span class="num">#12</span><p><strong>A public page</strong>The repository goes public, and GitHub Pages serves this page from main.</p></li>
+      <li><span class="num">#13</span><p><strong>A link to the source</strong>This page links the repository from its hero and its footer.</p></li>
+      <li><span class="num">#14</span><p><strong>What the evals caught</strong>A write-up of the findings behind each change, from a tool that rejected its own draft to searches for docs that do not exist.</p></li>
     </ol>
   </div>
 </section>
