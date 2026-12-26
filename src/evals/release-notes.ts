@@ -52,7 +52,7 @@ const EXTERNAL = /^([a-z][a-z0-9+.-]*:|\/\/)/i;
 const LINE_ANCHOR = /^L\d+(-L\d+)?$/;
 
 /** Relative link targets in the notes, as a path and an optional anchor. Web links and in-page anchors are left out. */
-function relativeLinks(markdown: string): Array<{ path: string; anchor: string | null }> {
+export function relativeLinks(markdown: string): Array<{ path: string; anchor: string | null }> {
   const links: Array<{ path: string; anchor: string | null }> = [];
   for (const [, target = ''] of markdown.matchAll(MARKDOWN_LINK)) {
     if (EXTERNAL.test(target) || target.startsWith('#')) continue;

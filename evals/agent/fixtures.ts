@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 /** One step of a fixture repository's history, applied in order. */
-export type Step = { commit: string } | { tag: string } | { branch: string } | { checkout: string };
+/** `write` adds or replaces a file and stages it; the next `commit` step commits it. */
+export type Step = { commit: string } | { tag: string } | { branch: string } | { checkout: string } | { write: string; content: string };
 
 /** Every step advances the clock by an hour from here, so a history always produces the same SHAs. */
 const START_SECONDS = Date.UTC(2026, 0, 5, 9, 0, 0) / 1000;
@@ -45,7 +46,12 @@ export function buildRepo(history: readonly Step[]): FixtureRepo {
       const dates = { GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when };
       if ('commit' in step) run(['commit', '-q', '--allow-empty', '-F', '-'], dates, step.commit);
       else if ('tag' in step) run(['tag', '-a', step.tag, '-m', `Release ${step.tag}`], dates);
-      else if ('branch' in step) run(['checkout', '-q', '-b', step.branch]);
+      else if ('write' in step) {
+        const file = join(path, step.write);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, step.content);
+        run(['add', '--', step.write]);
+      } else if ('branch' in step) run(['checkout', '-q', '-b', step.branch]);
       else run(['checkout', '-q', step.checkout]);
     });
   } catch (error) {

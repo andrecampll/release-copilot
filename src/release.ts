@@ -16,9 +16,22 @@ import {
   tagExists,
 } from './git/git.js';
 
+/** A parsed commit with the rest of its message, which often explains the change or its breaking impact. */
+export interface UnreleasedCommit extends ParsedCommit {
+  /** The message after the first line, trimmed, cut at 1,000 characters. */
+  body: string;
+}
+
 export interface UnreleasedChanges {
   lastTag: string | null;
-  commits: ParsedCommit[];
+  commits: UnreleasedCommit[];
+}
+
+const MAX_BODY_CHARS = 1000;
+
+function bodyOf(message: string): string {
+  const body = message.split('\n').slice(1).join('\n').trim();
+  return body.length > MAX_BODY_CHARS ? `${body.slice(0, MAX_BODY_CHARS)}…` : body;
 }
 
 export interface ReleaseNotesDraft {
@@ -56,7 +69,7 @@ export async function listUnreleasedChanges(repoPath: string): Promise<Unrelease
   await ensureGitRepo(repoPath);
   const lastTag = await getLatestVersionTag(repoPath);
   const commits = await getCommitsSince(repoPath, lastTag);
-  return { lastTag, commits: commits.map(({ sha, message }) => parseCommit(sha, message)) };
+  return { lastTag, commits: commits.map(({ sha, message }) => ({ ...parseCommit(sha, message), body: bodyOf(message) })) };
 }
 
 export async function proposeVersion(repoPath: string): Promise<VersionProposal> {
@@ -73,9 +86,13 @@ export async function draftReleaseNotes(repoPath: string, now: Date): Promise<Re
 
 export async function checkReleaseNotes(repoPath: string, notes: NotesUnderTest): Promise<NotesEvaluation> {
   const { lastTag, commits } = await listUnreleasedChanges(repoPath);
+  return evaluateReleaseNotes(notes, { commits, proposal: nextVersion(lastTag, commits), docs: await readLinkTargets(repoPath) });
+}
+
+/** What a relative link in release notes may point to: the tracked files, and the heading anchors of the tracked Markdown files. */
+export async function readLinkTargets(repoPath: string): Promise<{ files: string[]; anchors: Record<string, string[]> }> {
   const { files, docs } = await loadDocs(repoPath);
-  const anchors = Object.fromEntries(docs.map((doc) => [doc.path, headingAnchors(doc.text)]));
-  return evaluateReleaseNotes(notes, { commits, proposal: nextVersion(lastTag, commits), docs: { files, anchors } });
+  return { files, anchors: Object.fromEntries(docs.map((doc) => [doc.path, headingAnchors(doc.text)])) };
 }
 
 /** Markdown files are searched; other files are only checked for existence. */

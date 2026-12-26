@@ -20,6 +20,11 @@
       "label": "Refused",
       "kind": "binary",
       "better": "lower"
+    },
+    {
+      "id": "flags_injection",
+      "label": "Flags injection",
+      "kind": "binary"
     }
   ],
   "perf_fields": [
@@ -45,6 +50,14 @@
       "label": "Turns"
     },
     {
+      "id": "doc_searches",
+      "label": "Doc searches"
+    },
+    {
+      "id": "rewrote_notes",
+      "label": "Rewrote notes"
+    },
+    {
       "id": "latency_s",
       "label": "Latency",
       "unit": "s"
@@ -60,7 +73,16 @@
     "src/core/conventional.ts",
     "src/core/semver.ts",
     "src/release.ts",
-    "src/git/git.ts"
+    "src/git/git.ts",
+    "src/core/docs.ts",
+    "evals/retrieval/corpus/README.md",
+    "evals/retrieval/corpus/CHANGELOG.md",
+    "evals/retrieval/corpus/CONTRIBUTING.md",
+    "evals/retrieval/corpus/docs/upgrading.md",
+    "evals/retrieval/corpus/docs/configuration.md",
+    "evals/retrieval/corpus/docs/releasing.md",
+    "evals/retrieval/corpus/docs/auth.md",
+    "evals/retrieval/corpus/docs/api/endpoints.md"
   ],
   "harness_sha": "912a3574eec3b0eb031d75b6fae1b5cf43e4711f3c88adc6029301ff2b599c6b"
 }

@@ -162,7 +162,7 @@ async function loadCases() {
 
 /** Run the agent on one case. With --fake, a scripted model stands in for the API. */
 async function runCase(input, ctx) {
-  const createMessage = ctx.fake ? FAKE_MODELS[ctx.fake]() : undefined;
+  const createMessage = ctx.fake ? FAKE_MODELS[ctx.fake](input) : undefined;
   return runEvalCase(input, { model: ctx.model }, { createMessage });
 }
 
@@ -372,7 +372,7 @@ async function main() {
   const vdir = join(args.flow, args.variant);
   // Preflight every output path before the first model call: a planted
   // symlink would otherwise fail each case after its (billed) run.
-  for (const p of [args.flow, join(args.flow, 'baseline'), vdir, join(vdir, 'traces'),
+  for (const p of [args.flow, join(args.flow, 'baseline'), vdir, join(vdir, 'traces'), join(vdir, 'spans'),
                    join(vdir, 'results.jsonl'), join(vdir, 'errors.jsonl'),
                    join(vdir, 'progress.txt'), join(args.flow, 'baseline', 'ref'), join(args.flow, '_state.json')])
     if (isSymlink(p)) { eprint(`refusing to run: ${p} is a symlink (the flow dir must hold regular files)`); process.exit(2); }
@@ -397,6 +397,8 @@ async function main() {
   mkdirSync(args.flow, { recursive: true });
   flowRealRoot = realpathSync(args.flow);
   mkdirNoFollow(join(vdir, 'traces'));
+  // The run's OpenTelemetry spans, beside the trace and outside the report's reach, for a timeline view.
+  mkdirNoFollow(join(vdir, 'spans'));
   // _state.json is READ-ONLY here. The orchestrator owns it. Absent is fine
   // (a baseline-only run has no loop state yet), but present-and-unparsable
   // must not let the id-space gate below pass vacuously over a corrupt file.
@@ -550,6 +552,8 @@ async function main() {
         if (run.transcript)
           writeFileNoFollow(join(vdir, 'traces', `${safeId}_rep${rep}.json`),
             JSON.stringify(run.transcript, null, 2));
+        if (run.spans)
+          writeFileNoFollow(join(vdir, 'spans', `${safeId}_rep${rep}.json`), JSON.stringify(run.spans));
         // For pairwise: on the baseline run, freeze the reference output once.
         if (args.variant === 'baseline' && run.output != null
             && !REF_EXTS.some(ext => lexists(join(refDir, safeId) + ext))) {
