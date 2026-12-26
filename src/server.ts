@@ -1,7 +1,16 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { type CallToolResult, ElicitResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { draftReleaseNotes, listUnreleasedChanges, proposeVersion } from './release.js';
+import {
+  applyReleasePlan,
+  checkReleaseNotes,
+  draftReleaseNotes,
+  listUnreleasedChanges,
+  manualTagCommand,
+  planRelease,
+  proposeVersion,
+  type ReleasePlan,
+} from './release.js';
 
 export interface ServerOptions {
   /** Clock used for release dates; injectable so tests are deterministic. */
@@ -21,13 +30,67 @@ const commitSchema = z.object({
   pr: z.number().int().nullable(),
 });
 
-/** Every S1 tool only reads the repository. */
 const READ_ONLY = {
   readOnlyHint: true,
   destructiveHint: false,
   idempotentHint: true,
   openWorldHint: false,
 } as const;
+
+/** Creating a tag adds to the repository but removes nothing, and it stays local until a person pushes it. */
+const GATED_WRITE = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+} as const;
+
+/** How long a person has to answer the approval request. */
+const APPROVAL_TIMEOUT_MS = 10 * 60 * 1000;
+
+const APPROVAL_FORM = {
+  type: 'object' as const,
+  properties: {
+    approve: {
+      type: 'boolean' as const,
+      title: 'Create this tag',
+      description: 'Check to create the tag. Leave unchecked to cancel.',
+      default: false,
+    },
+  },
+  required: ['approve'],
+};
+
+type Approval = 'approved' | 'not_approved' | 'unavailable';
+
+function approvalMessage(plan: ReleasePlan): string {
+  const after = plan.lastTag ? `, after ${plan.lastTag}` : '';
+  return [
+    `Create the tag ${plan.tag} on commit ${plan.sha.slice(0, 7)}?`,
+    `It marks release ${plan.version}${after}. The tag stays local until you push it.`,
+    '',
+    plan.notes,
+  ].join('\n');
+}
+
+/**
+ * Asks the person, through the client, to approve the plan. Fails closed: anything other than an
+ * explicit approval, including a timeout or an error, counts as not approved.
+ */
+async function askForApproval(server: McpServer, plan: ReleasePlan): Promise<Approval> {
+  // Clients that predate form-mode elicitation declare it as an empty object; the spec treats that as form support.
+  if (!server.server.getClientCapabilities()?.elicitation) return 'unavailable';
+  try {
+    const answer = await server.server.request(
+      { method: 'elicitation/create', params: { message: approvalMessage(plan), requestedSchema: APPROVAL_FORM } },
+      ElicitResultSchema,
+      { timeout: APPROVAL_TIMEOUT_MS },
+    );
+    return answer.action === 'accept' && answer.content?.approve === true ? 'approved' : 'not_approved';
+  } catch {
+    return 'not_approved';
+  }
+}
 
 function ok(structuredContent: Record<string, unknown>, text: string): CallToolResult {
   return { content: [{ type: 'text', text }], structuredContent };
@@ -103,6 +166,97 @@ export function createServer({ now = () => new Date() }: ServerOptions = {}): Mc
       try {
         const draft = await draftReleaseNotes(repoPath, now());
         return ok({ ...draft }, draft.markdown);
+      } catch (error) {
+        return fail(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'check_release_notes',
+    {
+      title: 'Check release notes',
+      description:
+        'Checks release notes against the repository: the version follows the semver rules, every cited ' +
+        'commit and pull request exists in the release, every feature, fix and breaking change is cited, ' +
+        'and a breaking changes section appears exactly when a commit breaks compatibility.',
+      inputSchema: {
+        ...repoPathInput,
+        version: z.string().nullable().describe('The version the notes describe, or null for unreleased changes'),
+        markdown: z.string().describe('The release notes to check'),
+      },
+      outputSchema: {
+        passed: z.boolean(),
+        findings: z.array(z.object({ rule: z.string(), message: z.string() })),
+      },
+      annotations: READ_ONLY,
+    },
+    async ({ repoPath, version, markdown }) => {
+      try {
+        const evaluation = await checkReleaseNotes(repoPath, { version, markdown });
+        return ok({ ...evaluation }, JSON.stringify(evaluation, null, 2));
+      } catch (error) {
+        return fail(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'create_release_tag',
+    {
+      title: 'Create the release tag (asks for approval)',
+      description:
+        'Creates an annotated git tag for the proposed version on the current commit, with the release ' +
+        'notes as its message. It always asks the person for approval through the client first and creates ' +
+        'nothing without it; when the client cannot ask, it returns the git command for the person to run. ' +
+        'The tag stays local: pushing it is left to the person.',
+      inputSchema: {
+        ...repoPathInput,
+        expectedVersion: z
+          .string()
+          .optional()
+          .describe('Refuse unless the commits call for this version, for example the one propose_version returned'),
+        notes: z
+          .string()
+          .optional()
+          .describe('Release notes written by the agent. They must pass check_release_notes; defaults to the drafted notes'),
+      },
+      outputSchema: {
+        created: z.boolean(),
+        reason: z.enum(['created', 'not_approved', 'approval_unavailable']),
+        tag: z.string(),
+        version: z.string(),
+        sha: z.string(),
+        notes: z.string(),
+      },
+      annotations: GATED_WRITE,
+    },
+    async ({ repoPath, expectedVersion, notes }) => {
+      try {
+        const plan = await planRelease(repoPath, now(), { expectedVersion, notes });
+        const summary = { tag: plan.tag, version: plan.version, sha: plan.sha, notes: plan.notes };
+        const approval = await askForApproval(server, plan);
+
+        if (approval === 'unavailable') {
+          return ok(
+            { created: false, reason: 'approval_unavailable', ...summary },
+            'This client cannot ask you for approval, so nothing was created. To create the tag yourself, ' +
+              `save the notes below as release-notes.md and run:\n\n${manualTagCommand(plan)}\n\n${plan.notes}`,
+          );
+        }
+        if (approval === 'not_approved') {
+          return ok(
+            { created: false, reason: 'not_approved', ...summary },
+            `Nothing was created: the tag ${plan.tag} was not approved.`,
+          );
+        }
+
+        await applyReleasePlan(repoPath, plan);
+        return ok(
+          { created: true, reason: 'created', ...summary },
+          `Created the tag ${plan.tag} on ${plan.sha.slice(0, 7)}. It is local only; push it when you are ` +
+            `ready with: git push origin ${plan.tag}`,
+        );
       } catch (error) {
         return fail(error);
       }

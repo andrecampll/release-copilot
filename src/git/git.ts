@@ -70,6 +70,32 @@ export async function getLatestVersionTag(repoPath: string): Promise<string | nu
   return tags[0]?.name ?? null;
 }
 
+export async function getHeadSha(repoPath: string): Promise<string> {
+  return (await git(repoPath, ['rev-parse', '--verify', 'HEAD'])).trim();
+}
+
+export async function tagExists(repoPath: string, tag: string): Promise<boolean> {
+  try {
+    await git(repoPath, ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The commit a tag points to. */
+export async function getTagCommit(repoPath: string, tag: string): Promise<string> {
+  return (await git(repoPath, ['rev-parse', '--verify', `${tag}^{commit}`])).trim();
+}
+
+/**
+ * Creates an annotated tag on `sha`. The message is kept verbatim, because git's default
+ * cleanup would drop Markdown headings as comment lines.
+ */
+export async function createAnnotatedTag(repoPath: string, tag: string, sha: string, message: string): Promise<void> {
+  await git(repoPath, ['tag', '-a', '--cleanup=verbatim', '-m', message, tag, sha]);
+}
+
 /** Commits after `tag` (or the whole history when null), oldest first, capped at MAX_COMMITS. */
 export async function getCommitsSince(repoPath: string, tag: string | null): Promise<RawCommit[]> {
   if (!(await hasCommits(repoPath))) return [];
