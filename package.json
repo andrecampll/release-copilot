@@ -15,7 +15,8 @@
     "start": "node dist/index.js",
     "eval:agent": "tsx evals/agent/run-eval.mjs",
     "eval:judge-audit": "tsx evals/agent/judge-audit.ts",
-    "eval:retrieval": "tsx evals/retrieval/run.ts"
+    "eval:retrieval": "tsx evals/retrieval/run.ts",
+    "dashboard": "tsx dashboard/build.ts"
   },
   "engines": {
     "node": ">=20"

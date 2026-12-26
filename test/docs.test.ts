@@ -95,5 +95,17 @@ describe('buildDocsIndex', () => {
       'CHANGELOG.md',
     ]);
   });
+
+  it('scales changelog scores by the weight given, so an eval can measure the search without it', () => {
+    const files = [
+      { path: 'CHANGELOG.md', text: '# Changelog\n\n## 2.0.0\n\n- drop support for Node.js 16 (#64)\n' },
+      { path: 'docs/upgrading.md', text: '# Upgrading\n\n## Node.js 18 is required\n\nUpgrade to Node.js 18.\n' },
+    ];
+    const score = (changelogWeight?: number) =>
+      buildDocsIndex(files, changelogWeight === undefined ? undefined : { changelogWeight })
+        .search('drop support for Node.js 16', 2)
+        .find((result) => result.path === 'CHANGELOG.md')?.score ?? 0;
+    expect(score(1)).toBeCloseTo(score() * 2);
+  });
 });
 

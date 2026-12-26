@@ -147,7 +147,13 @@ function indexedTokens(chunk: DocChunk): string[] {
   return [...tokenize(own), ...tokenize(own), ...tokenize(headings.slice(0, -1).join(' ')), ...tokenize(fileName), ...tokenize(body)];
 }
 
-export function buildDocsIndex(files: readonly DocFile[]): DocsIndex {
+export interface DocsIndexOptions {
+  /** What changelog scores are multiplied by. Defaults to 0.5; the retrieval eval also measures 1. */
+  changelogWeight?: number;
+}
+
+export function buildDocsIndex(files: readonly DocFile[], options: DocsIndexOptions = {}): DocsIndex {
+  const changelogWeight = options.changelogWeight ?? CHANGELOG_WEIGHT;
   const chunks = files.flatMap((file) => chunkMarkdown(file.path, file.text));
   const counts = chunks.map((chunk) => {
     const frequencies = new Map<string, number>();
@@ -176,7 +182,7 @@ export function buildDocsIndex(files: readonly DocFile[]): DocsIndex {
             const idf = Math.log(1 + (chunks.length - df + 0.5) / (df + 0.5));
             score += (idf * frequency * (K1 + 1)) / (frequency + K1 * (1 - B + (B * length) / averageLength));
           }
-          return { ...chunk, score: CHANGELOG_FILE.test(chunk.path) ? score * CHANGELOG_WEIGHT : score };
+          return { ...chunk, score: CHANGELOG_FILE.test(chunk.path) ? score * changelogWeight : score };
         })
         .filter((result) => result.score > 0)
         .sort((a, b) => b.score - a.score)
