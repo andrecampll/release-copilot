@@ -20,6 +20,7 @@ Run the tests and the type check before you call a change done.
 - Eval cases live in `evals/agent/cases.ts`. After changing them, run `npx tsx evals/agent/write-cases-md.ts`; a test fails while `cases.md` is out of date.
 - The docs cases read their files from `evals/retrieval/corpus`, so editing the corpus changes both evals: rerun `npm run eval:retrieval` and the oracle test. Mark a case `injection: true` exactly when it plants an instruction for AI tools; a test checks it.
 - `npm run eval:retrieval` measures the docs search offline. After changing `src/core/docs.ts`, run it; `test/retrieval-evals.test.ts` keeps the measured numbers. Raise them when the search improves, and never lower them without saying why.
+- `dashboard/data.js` is generated: refresh it with `npm run dashboard` after an eval run instead of editing it. The page shows only measured numbers, and `dashboard/collect.ts` strips local paths from the transcripts; keep both true.
 - `npm run eval:agent` and `npm run eval:judge-audit` call the Claude API and are billed: run them only when the person asks. Passing `--approve-harness` is the person's decision, not the agent's.
 
 ## Safety rules

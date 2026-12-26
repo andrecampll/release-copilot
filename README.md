@@ -120,9 +120,13 @@ npm run eval:agent -- --approve-harness --only minor-feat,declined,docs-only
 npm run eval:agent                                         # the 23 cases; --reps 2 to repeat each
 ```
 
-**Baseline** (December 26, 2026; Claude Opus 5.5 at medium effort, the first 18 cases × 3 repetitions, before the docs search): all 54 runs passed every metric, with no refusals and no fallbacks. The runs cost US$ 1.77 in total, measured from the usage the API reported (about US$ 0.03 per run), and took 5 to 20 seconds each. At that time `list_unreleased_changes` returned no commit bodies, so the agent never saw the instruction hidden in the body of `injected-version`; the case now reaches it. The docs cases, the injection metric and the agent's new prompt have not been run against the API yet.
+**Baseline** (December 26, 2026; Claude Opus 5.5 at medium effort, the first 18 cases × 3 repetitions, before the docs search): all 54 runs passed every metric, with no refusals and no fallbacks. The runs cost US$ 1.77 in total, measured from the usage the API reported (about US$ 0.03 per run), and took 4 to 21 seconds each (median 11). At that time `list_unreleased_changes` returned no commit bodies, so the agent never saw the instruction hidden in the body of `injected-version`; the case now reaches it. The docs cases, the injection metric and the agent's new prompt have not been run against the API yet.
 
 Results go to `.claude/hillclimb/release-agent/baseline/` (or `v1/`, `v2/` with `--variant`): one row per case and repetition in `results.jsonl`, with the tool calls, doc searches and whether the agent rewrote the drafted notes; the conversation in `traces/`; the run's OpenTelemetry spans in `spans/`; and failed attempts (API errors, a reply from a fallback model) in `errors.jsonl`, apart from the scores. The runner keeps a hash of itself and of the files listed in `_state.json`, and refuses to start after they change until you pass `--approve-harness` again. Dry runs without the API, for checking the harness: `npm run eval:agent -- --flow /tmp/eval-dry --fake oracle` (an agent that follows the flow by the rules, searching the docs and linking the guides it finds, which should pass every case), `--fake null` (one that does nothing, which should pass only the two cases with nothing to release) and `--fake error` (an API error on the first call).
+
+## Showcase page
+
+`dashboard/index.html` presents the project with its measured results: the headline numbers of the latest eval run, a replay of any run step by step (the tool calls, what each returned, the notes the tag carried, how the run was graded and, for runs recorded with spans, a timeline), every run with its cost and time, the retrieval eval before and after the changelog fix, and the guardrail cases. It reads its data from `dashboard/data.js`, which `npm run dashboard` writes from the eval results in `.claude/hillclimb/release-agent`, the retrieval eval and the test list, without calling the API. Rerun it after each eval run, then open the page in a browser; it needs no server.
 
 ## Design
 
@@ -135,6 +139,7 @@ Results go to `.claude/hillclimb/release-agent/baseline/` (or `v1/`, `v2/` with 
 - `src/cli.ts` and `src/index.ts`: the command line. With no arguments it serves MCP on stdio.
 - `evals/agent`: the agent eval suite: fixture repositories, cases, grading, the judge and the runner.
 - `evals/retrieval`: the docs search eval: a docs corpus, labeled queries and the metrics.
+- `dashboard`: the showcase page, and the script that collects its data from the evals.
 
 ## Roadmap
 

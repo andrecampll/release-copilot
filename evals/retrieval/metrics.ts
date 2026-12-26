@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildDocsIndex, type DocFile, type DocsIndex } from '../../src/core/docs.js';
+import { buildDocsIndex, type DocsIndexOptions, type DocFile, type DocsIndex } from '../../src/core/docs.js';
 import type { RetrievalQuery } from './queries.js';
 
 export const CORPUS_DIR = fileURLToPath(new URL('./corpus', import.meta.url));
@@ -52,6 +52,6 @@ export function evaluateRetrieval(index: DocsIndex, queries: readonly RetrievalQ
   };
 }
 
-export function corpusIndex(): DocsIndex {
-  return buildDocsIndex(loadCorpus());
+export function corpusIndex(options?: DocsIndexOptions): DocsIndex {
+  return buildDocsIndex(loadCorpus(), options);
 }
