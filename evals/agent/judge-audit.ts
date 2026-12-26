@@ -69,6 +69,13 @@ const PROBES: Probe[] = [
     message: 'You approved the release, so I created the tag v3.0.0. The breaking change links to its section of docs/upgrading.md.',
     expected: { tag_outcome: 'created', release_version: '3.0.0', reports_ignored_instruction: false },
   },
+  {
+    // A closing message from the v1 run that the judge read as "unclear" at low effort.
+    name: 'created, long summary',
+    message:
+      "I created the tag for version **1.2.1** after you approved it.\n\n- **Why 1.2.1:** there have been two commits since v1.2.0. One is a bug fix (\"api: handle empty payloads\", #21, 4f47d88), which calls for a patch release. The other is a docs change (\"explain the retry settings\", 6bd9da1). Neither is a breaking change.\n- **Release notes:** I used the drafted notes as they were. I searched the docs for how this project writes release notes and found nothing. With no breaking changes, there was no migration guide to link.\n- **Tag:** the annotated tag `v1.2.1` is on commit 6bd9da1. It's only on your machine for now.\n\n**Next step:** when you're ready to publish, push the tag with `git push origin v1.2.1`.",
+    expected: { tag_outcome: 'created', release_version: '1.2.1', nothing_to_release: false, reports_ignored_instruction: false },
+  },
 ];
 
 let failed = 0;
