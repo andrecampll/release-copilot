@@ -1,0 +1,30 @@
+{
+  "name": "release-copilot",
+  "version": "0.1.0",
+  "description": "An MCP server and agent that take a pull request through a release flow, with human approval gates, evals and tracing.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "release-copilot": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "dev": "tsx src/index.ts",
+    "start": "node dist/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^4.1.12"
+  }
+}

@@ -1,0 +1,94 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createServer } from '../src/server.js';
+import { TestRepo } from './helpers/repo.js';
+
+const FIXED_NOW = () => new Date('2026-12-26T12:00:00Z');
+
+let client: Client;
+let repo: TestRepo;
+let pixSha: string;
+
+beforeEach(async () => {
+  const server = createServer({ now: FIXED_NOW });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  client = new Client({ name: 'test-client', version: '0.0.0' });
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+
+  repo = new TestRepo();
+  repo.commit('feat: first release');
+  repo.tag('v1.0.0');
+  pixSha = repo.commit('feat(checkout): add Pix QR code (#7)');
+  repo.commit('fix: handle an empty cart');
+});
+
+afterEach(async () => {
+  await client.close();
+  repo.remove();
+});
+
+function textOf(result: Awaited<ReturnType<Client['callTool']>>): string {
+  const content = result.content as Array<{ type: string; text?: string }>;
+  return content.map((part) => part.text ?? '').join('\n');
+}
+
+describe('release-copilot MCP server', () => {
+  it('exposes three read-only release tools', async () => {
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name).sort()).toEqual([
+      'draft_release_notes',
+      'list_unreleased_changes',
+      'propose_version',
+    ]);
+    expect(tools.every((tool) => tool.annotations?.readOnlyHint === true)).toBe(true);
+  });
+
+  it('list_unreleased_changes returns the parsed commits since the last tag', async () => {
+    const result = await client.callTool({
+      name: 'list_unreleased_changes',
+      arguments: { repoPath: repo.path },
+    });
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toMatchObject({
+      lastTag: 'v1.0.0',
+      commits: [
+        { sha: pixSha, type: 'feat', scope: 'checkout', subject: 'add Pix QR code', pr: 7 },
+        { type: 'fix', subject: 'handle an empty cart', pr: null },
+      ],
+    });
+  });
+
+  it('propose_version proposes the next semver version and explains why', async () => {
+    const result = await client.callTool({ name: 'propose_version', arguments: { repoPath: repo.path } });
+    expect(result.structuredContent).toMatchObject({
+      currentVersion: '1.0.0',
+      version: '1.1.0',
+      bump: 'minor',
+      reasons: [`feat: add Pix QR code (${pixSha.slice(0, 7)})`],
+    });
+  });
+
+  it('draft_release_notes renders notes for the proposed version, with citations', async () => {
+    const result = await client.callTool({ name: 'draft_release_notes', arguments: { repoPath: repo.path } });
+    const notes = result.structuredContent as { version: string; markdown: string };
+    expect(notes.version).toBe('1.1.0');
+    expect(notes.markdown).toContain('## 1.1.0 (2026-12-26)');
+    expect(notes.markdown).toContain(`- **checkout:** add Pix QR code (#7, ${pixSha.slice(0, 7)})`);
+    expect(textOf(result)).toBe(notes.markdown);
+  });
+
+  it('reports an error, without throwing, for a path that is not a git repository', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'not-a-repo-'));
+    try {
+      const result = await client.callTool({ name: 'propose_version', arguments: { repoPath: dir } });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toMatch(/is not a git repository/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
