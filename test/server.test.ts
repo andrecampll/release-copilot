@@ -37,14 +37,33 @@ function textOf(result: Awaited<ReturnType<Client['callTool']>>): string {
 }
 
 describe('release-copilot MCP server', () => {
-  it('exposes three read-only release tools', async () => {
+  it('exposes four read-only tools and one gated write tool', async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((tool) => tool.name).sort()).toEqual([
+    const readOnly = tools.filter((tool) => tool.annotations?.readOnlyHint === true).map((tool) => tool.name);
+    const writes = tools.filter((tool) => tool.annotations?.readOnlyHint !== true).map((tool) => tool.name);
+    expect(readOnly.sort()).toEqual([
+      'check_release_notes',
       'draft_release_notes',
       'list_unreleased_changes',
       'propose_version',
     ]);
-    expect(tools.every((tool) => tool.annotations?.readOnlyHint === true)).toBe(true);
+    expect(writes).toEqual(['create_release_tag']);
+  });
+
+  it('check_release_notes reports notes that skip a fix', async () => {
+    const draft = await client.callTool({ name: 'draft_release_notes', arguments: { repoPath: repo.path } });
+    const markdown = (draft.structuredContent as { markdown: string }).markdown.replace(
+      /^- handle an empty cart.*\n/m,
+      '',
+    );
+    const result = await client.callTool({
+      name: 'check_release_notes',
+      arguments: { repoPath: repo.path, version: '1.1.0', markdown },
+    });
+    expect(result.structuredContent).toMatchObject({
+      passed: false,
+      findings: [{ rule: 'missing-change' }],
+    });
   });
 
   it('list_unreleased_changes returns the parsed commits since the last tag', async () => {

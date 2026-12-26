@@ -19,6 +19,7 @@ Run the tests and the type check before you call a change done.
 
 ## Safety rules
 
-- Tools stay read-only until stage 2 adds human approval gates. Do not add a tool that tags, pushes, merges or writes files without a gate.
+- `create_release_tag` is the only tool that writes, and it must keep its approval gate: ask through elicitation, fail closed, and tag exactly the commit that was shown. Any new tool that tags, pushes, merges or writes files needs the same gate.
+- Pushing stays with the person. Do not add a tool that pushes to a remote.
 - Run git with `execFile` and an argument array, never through a shell.
 - No secrets, tokens or company data in code, tests or fixtures.
