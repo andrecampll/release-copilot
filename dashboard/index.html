@@ -52,6 +52,7 @@ header{padding:28px 0 0}
 .variants button{min-height:44px;padding:0 14px;border:1px solid var(--axis);background:transparent;border-radius:22px;cursor:pointer}
 .variants button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .measured{margin-top:10px;color:var(--ink2);font-size:15px}
+.source{margin-top:14px;font-size:15px;font-weight:600}
 .figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:0;margin:32px 0 0;border-top:2px solid var(--ink)}
 .figures div{padding:16px 16px 18px 0;border-bottom:1px solid var(--rule)}
 .figures b{display:block;font-size:clamp(28px,3vw,36px);font-weight:800;line-height:1.1}
@@ -211,6 +212,7 @@ footer code{font:13px var(--mono);color:var(--ink)}
         <h1 id="headline">A release agent, its evals and what they measured</h1>
         <p class="lede">Release copilot is a Claude agent that prepares the release of a git repository. It reads the commits, proposes the next semantic version, writes release notes that cite their sources, and creates the tag only after the person at the terminal approves. It works through an MCP server, so the approval gate and the checks on the notes hold whatever the model decides.</p>
         <p class="measured" id="measured"></p>
+        <p class="source"><a href="https://github.com/andrecampll/release-copilot">The code, the eval cases and the runner are on GitHub</a></p>
       </div>
       <div class="wall" id="wall" aria-label="Every eval run"></div>
     </div>
@@ -335,6 +337,7 @@ footer code{font:13px var(--mono);color:var(--ink)}
 <footer>
   <div class="wrap">
     <p id="provenance">The data comes from <code>dashboard/data.js</code>, which <code>npm run dashboard</code> writes from the eval results.</p>
+    <p>Source, eval suite and this page: <a href="https://github.com/andrecampll/release-copilot">github.com/andrecampll/release-copilot</a>, under the MIT license.</p>
     <p>Costs are computed from the token usage the API reported for each run, at list prices per million tokens: Claude Opus 5.5 $4 input, $20 output, $0.20 cache reads and $5 cache writes; the Claude Haiku 5.5 judge $0.10 input and $0.50 output. Run time is the agent's run, without grading.</p>
   </div>
 </footer>
