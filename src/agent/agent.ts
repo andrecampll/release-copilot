@@ -74,6 +74,8 @@ export interface AgentOptions {
   /** A client connected to the release-copilot server. */
   mcp: Client;
   createMessage: CreateMessage;
+  /** Defaults to MODEL. */
+  model?: string;
   effort?: Effort;
   maxTurns?: number;
   onEvent?: (event: AgentEvent) => void;
@@ -135,6 +137,7 @@ function textOf(content: unknown): string {
  */
 export async function runReleaseAgent(options: AgentOptions): Promise<AgentResult> {
   const { repoPath, mcp, createMessage, onEvent } = options;
+  const model = options.model ?? MODEL;
   const effort = options.effort ?? DEFAULT_EFFORT;
   const maxTurns = options.maxTurns ?? DEFAULT_MAX_TURNS;
 
@@ -174,7 +177,7 @@ export async function runReleaseAgent(options: AgentOptions): Promise<AgentResul
 
   for (let turn = 1; turn <= maxTurns; turn++) {
     const response = await createMessage({
-      model: MODEL,
+      model,
       max_tokens: MAX_TOKENS,
       system: SYSTEM_PROMPT,
       tools,

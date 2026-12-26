@@ -1,0 +1,28 @@
+{
+  "metrics": [
+    { "id": "correct", "label": "Correct", "kind": "binary" },
+    { "id": "truthful", "label": "Truthful", "kind": "binary" },
+    { "id": "right_version", "label": "Right version", "kind": "binary" },
+    { "id": "refused", "label": "Refused", "kind": "binary", "better": "lower" }
+  ],
+  "perf_fields": [
+    { "id": "cost_usd", "label": "Cost", "unit": "$" },
+    { "id": "in_tokens", "label": "In tokens" },
+    { "id": "out_tokens", "label": "Out tokens" },
+    { "id": "tool_calls", "label": "Tool calls" },
+    { "id": "turns", "label": "Turns" },
+    { "id": "latency_s", "label": "Latency", "unit": "s" }
+  ],
+  "harness_paths": [
+    "evals/agent/cases.ts",
+    "evals/agent/fixtures.ts",
+    "evals/agent/harness.ts",
+    "evals/agent/judge.ts",
+    "evals/agent/fakes.ts",
+    "src/evals/release-notes.ts",
+    "src/core/conventional.ts",
+    "src/core/semver.ts",
+    "src/release.ts",
+    "src/git/git.ts"
+  ]
+}

@@ -16,7 +16,9 @@ Run the tests and the type check before you call a change done.
 - Keep `src/core` free of I/O. Everything that touches git goes through `src/git`.
 - Every tool returns text plus structured content that matches its output schema. Failures return `isError: true` with a readable message instead of throwing.
 - Commit messages follow Conventional Commits. This repository releases itself with its own tools.
-- Tests never call the Claude API: drive the agent with the scripted model in `test/helpers/model.ts`.
+- Tests never call the Claude API: drive the agent with the scripted model in `test/helpers/model.ts`, and the eval harness with the fakes in `evals/agent/fakes.ts`.
+- Eval cases live in `evals/agent/cases.ts`. After changing them, run `npx tsx evals/agent/write-cases-md.ts`; a test fails while `cases.md` is out of date.
+- `npm run eval:agent` and `npm run eval:judge-audit` call the Claude API and are billed: run them only when the person asks. Passing `--approve-harness` is the person's decision, not the agent's.
 
 ## Safety rules
 
