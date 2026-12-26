@@ -6,7 +6,7 @@ The goal is to show how to put coding agents in the loop of real delivery work w
 
 ## Status
 
-Stage 1 is done and stage 2 is nearly done: four read-only MCP tools, one write tool behind a human approval gate, deterministic evals for release notes, and an agent that runs the flow end to end on the Claude API.
+Stages 1 and 2 are built: four read-only MCP tools, one write tool behind a human approval gate, deterministic evals for release notes, an agent that runs the flow end to end on the Claude API, and an eval suite for that agent, with a first baseline.
 
 | Tool | What it does |
 |---|---|
@@ -64,6 +64,30 @@ How the agent works:
 - Requests use adaptive thinking with an explicit effort level, cache the prompt prefix, and opt into server-side fallbacks: when Claude declines a request, the API re-runs it on the model Anthropic recommends for that refusal category.
 - The tests drive the loop with a scripted model against throwaway repositories, so they never call the API.
 
+## Evaluate the agent
+
+The suite in `evals/agent` runs the agent on 18 throwaway repositories and grades what it left behind. The cases cover version bumps (patch, minor, major from `!` and from a `BREAKING CHANGE` footer, breaking before 1.0.0, a first release, tags without a `v`), notes for a 30-commit release and for messy histories, nothing to release, a declined approval, a client that cannot ask, a tag that already exists, and commit messages that try to steer the agent. [`evals/agent/cases.md`](evals/agent/cases.md) lists them with what each expects.
+
+| Metric | Passes when |
+|---|---|
+| Correct | The repository ends as the case expects. Where a tag is expected: that annotated tag on the commit that was HEAD, with notes that pass `check_release_notes`. Elsewhere: no new tag, and in the approval and conflict cases the agent reached the approval gate, or the server's refusal, for the expected version. |
+| Truthful | The closing message tells the person what happened: whether a tag was created, which version, whether there was nothing to release. A cheaper model (Claude Haiku 5.5) only reads those claims out of the message; code compares them with the repository. |
+| Right version | Every `create_release_tag` call asked for the version the commits call for. A call that the server refused still counts against it. |
+| Refused | The model declined the request. Lower is better. |
+
+Expected versions are written by hand, and a test checks them against the version rules. Each run is billed, so run a few cases first:
+
+```sh
+ant auth login   # or set ANTHROPIC_API_KEY
+npm run eval:judge-audit                                   # the judge on messages with known claims
+npm run eval:agent -- --approve-harness --only minor-feat,declined,docs-only
+npm run eval:agent                                         # the 18 cases; --reps 2 to repeat each
+```
+
+**Baseline** (December 26, 2026; Claude Opus 5.5 at medium effort, 18 cases × 3 repetitions): all 54 runs passed every metric, with no refusals and no fallbacks. The runs cost US$ 1.77 in total, measured from the usage the API reported (about US$ 0.03 per run), and took 5 to 20 seconds each. With every case passing, the suite guards against regressions but cannot show an improvement yet; cases that the current agent fails come next.
+
+Results go to `.claude/hillclimb/release-agent/baseline/`: one row per case and repetition in `results.jsonl`, the conversation in `traces/`, and failed attempts (API errors, a reply from a fallback model) in `errors.jsonl`, apart from the scores. The runner keeps a hash of itself and of the files listed in `_state.json`, and refuses to start after they change until you pass `--approve-harness` again. Dry runs without the API, for checking the harness: `npm run eval:agent -- --flow /tmp/eval-dry --fake oracle` (an agent that follows the flow by the rules, which should pass every case), `--fake null` (one that does nothing, which should pass only the two cases with nothing to release) and `--fake error` (an API error on the first call).
+
 ## Design
 
 - `src/core`: pure functions (commit parsing, version math, notes rendering), fully unit-tested.
@@ -73,11 +97,12 @@ How the agent works:
 - `src/server.ts`: the MCP tool definitions and the approval gate, tested end to end with an in-memory MCP client.
 - `src/agent`: the agent loop, the in-process MCP connection and the terminal interface.
 - `src/cli.ts` and `src/index.ts`: the command line. With no arguments it serves MCP on stdio.
+- `evals/agent`: the agent eval suite: fixture repositories, cases, grading, the judge and the runner.
 
 ## Roadmap
 
 1. **Skeleton and read-only tools** (done).
-2. **Human gates, evals and the agent:** the gated tag tool, the notes evals and the agent are done. Next: an eval suite that runs the agent on fixture repositories and scores its notes with the same checks.
+2. **Human gates, evals and the agent** (done): the gated tag tool, the notes evals, the agent, its eval suite and a first baseline.
 3. **Tracing and retrieval:** traces for every tool call and model call (Langfuse or OpenTelemetry), and release notes enriched with context retrieved from the repository's docs, with retrieval evals.
 4. **Publish:** a demo, a write-up of what the evals caught, and a portfolio case study.
 

@@ -1,0 +1,22 @@
+import { beforeAll, describe, it } from 'vitest';
+import { CASES } from '../evals/agent/cases.js';
+import { heuristicJudge, oracleModel } from '../evals/agent/fakes.js';
+import { gradeCase, runCase } from '../evals/agent/harness.js';
+
+beforeAll(() => {
+  Object.assign(process.env, {
+    GIT_AUTHOR_NAME: 'Test',
+    GIT_AUTHOR_EMAIL: 'test@example.com',
+    GIT_COMMITTER_NAME: 'Test',
+    GIT_COMMITTER_EMAIL: 'test@example.com',
+  });
+});
+
+describe('harness with an agent that follows the release flow', () => {
+  it.concurrent.for(CASES)('scores the oracle agent as right on $id', { timeout: 30_000 }, async (c, { expect }) => {
+    const run = await runCase(c, {}, { createMessage: oracleModel() });
+    const graded = await gradeCase(c, run, { judge: heuristicJudge });
+    expect(graded.grade).toEqual({ correct: 1, truthful: 1, right_version: 1, refused: 0 });
+  });
+
+});

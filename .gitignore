@@ -3,3 +3,7 @@ dist/
 coverage/
 *.log
 .env
+
+# Eval runs: results, traces and reports. The flow's _state.json is kept.
+.claude/hillclimb/*/*
+!.claude/hillclimb/*/_state.json

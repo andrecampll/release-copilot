@@ -117,6 +117,16 @@ describe('runReleaseAgent', () => {
     for (const [, , options] of callTool.mock.calls) expect(options?.timeout).toBeGreaterThanOrEqual(10 * 60_000);
   });
 
+  it('uses the model it is given', async () => {
+    const repo = releasedRepo();
+    const { client } = await connect(true);
+    const model = scriptedModel([{ content: [text('Nothing to do.')], stop_reason: 'end_turn' }]);
+
+    await runReleaseAgent({ repoPath: repo.path, mcp: client, createMessage: model.create, model: 'claude-sonnet-5-5' });
+
+    expect(model.requests[0]?.model).toBe('claude-sonnet-5-5');
+  });
+
   it('sends tool errors back to the model instead of stopping', async () => {
     const repo = releasedRepo();
     const { client } = await connect(true);
