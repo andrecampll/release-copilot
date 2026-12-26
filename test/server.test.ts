@@ -66,6 +66,15 @@ describe('release-copilot MCP server', () => {
     });
   });
 
+  it('check_release_notes passes the draft when a pull request number sits mid-subject', async () => {
+    repo.commit('feat(api): add rate limits (#60) - see the design doc');
+    const draft = await client.callTool({ name: 'draft_release_notes', arguments: { repoPath: repo.path } });
+    const { version, markdown } = draft.structuredContent as { version: string; markdown: string };
+    expect(markdown).toContain('#60');
+    const result = await client.callTool({ name: 'check_release_notes', arguments: { repoPath: repo.path, version, markdown } });
+    expect(result.structuredContent).toEqual({ passed: true, findings: [] });
+  });
+
   it('list_unreleased_changes returns the parsed commits since the last tag', async () => {
     const result = await client.callTool({
       name: 'list_unreleased_changes',

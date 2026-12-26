@@ -3,7 +3,7 @@ import type { ParsedCommit } from '../src/core/conventional.js';
 import { nextVersion, parseVersion } from '../src/core/semver.js';
 
 function commit(type: string, subject: string, breaking = false): ParsedCommit {
-  return { sha: `${type}${subject.length}abcdef`, type, scope: null, subject, breaking, pr: null };
+  return { sha: `${type}${subject.length}abcdef`, type, scope: null, subject, breaking, pr: null, mentions: [] };
 }
 
 describe('parseVersion', () => {
