@@ -3,7 +3,7 @@
 ## Commands
 
 - Install: `npm install`
-- Test: `npm test` (Vitest; the git and server tests create throwaway repositories in the system temp folder)
+- Test: `npm test` (Vitest; the git, server and agent tests create throwaway repositories in the system temp folder)
 - Type check: `npm run typecheck`
 - Build: `npm run build` (outputs `dist/`)
 
@@ -16,10 +16,12 @@ Run the tests and the type check before you call a change done.
 - Keep `src/core` free of I/O. Everything that touches git goes through `src/git`.
 - Every tool returns text plus structured content that matches its output schema. Failures return `isError: true` with a readable message instead of throwing.
 - Commit messages follow Conventional Commits. This repository releases itself with its own tools.
+- Tests never call the Claude API: drive the agent with the scripted model in `test/helpers/model.ts`.
 
 ## Safety rules
 
 - `create_release_tag` is the only tool that writes, and it must keep its approval gate: ask through elicitation, fail closed, and tag exactly the commit that was shown. Any new tool that tags, pushes, merges or writes files needs the same gate.
 - Pushing stays with the person. Do not add a tool that pushes to a remote.
+- The agent reaches the tools only through MCP, and approval requests go to the person, never to the model. Do not add a way for the agent to approve its own tag, such as an auto-approve option.
 - Run git with `execFile` and an argument array, never through a shell.
 - No secrets, tokens or company data in code, tests or fixtures.

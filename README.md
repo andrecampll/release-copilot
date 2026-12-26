@@ -1,12 +1,12 @@
 # release-copilot
 
-An MCP server, and soon an agent, that takes a pull request through a release flow: it reads what changed, proposes the next version, drafts release notes with citations, and stops for human approval before anything irreversible.
+An MCP server and an agent that take a pull request through a release flow: it reads what changed, proposes the next version, drafts release notes with citations, and stops for human approval before anything irreversible.
 
 The goal is to show how to put coding agents in the loop of real delivery work with guardrails: read-only tools by default, explicit human gates, evals that check the agent's claims against the repository, and tracing of every step.
 
 ## Status
 
-Stage 1 is done and stage 2 is half done: four read-only MCP tools, one write tool behind a human approval gate, and deterministic evals for release notes. The agent that drives them comes next.
+Stage 1 is done and stage 2 is nearly done: four read-only MCP tools, one write tool behind a human approval gate, deterministic evals for release notes, and an agent that runs the flow end to end on the Claude API.
 
 | Tool | What it does |
 |---|---|
@@ -45,6 +45,25 @@ claude mcp add release-copilot -- node /absolute/path/to/release-copilot/dist/in
 
 Then ask, for example: "Use release-copilot to propose the next version of /path/to/repo, draft its release notes and create the tag." If the client supports MCP elicitation, you see the approval request before the tag is created; if it does not, the tool returns the git command for you to run instead.
 
+## Run the agent
+
+```sh
+npm run build
+node dist/index.js release /path/to/repo
+```
+
+The agent reads the changes, proposes the version, may rewrite the drafted notes for readers, checks them, and asks you on the terminal before it creates the tag. It never pushes. Options: `--effort low|medium|high|xhigh|max` (default `medium`) and `--max-turns N` (default 12).
+
+It calls Claude Opus 5.5 (`claude-opus-5-5`) through the Messages API, so it needs Claude API credentials: sign in with `ant auth login`, or set `ANTHROPIC_API_KEY`. Each run is billed to that account, and the agent prints the tokens it used.
+
+How the agent works:
+- The model chooses the tool calls and the MCP server runs them. The server runs in the same process, but the agent reaches it only through MCP, so the approval gate applies to the agent as to any other client.
+- The approval request goes to you on the terminal, never to the model. Without a terminal (piped input, CI), the client declares no approval support and the server returns the git command instead of creating the tag.
+- The final line about the tag comes from the server's result, not from the model's text.
+- The loop is written out instead of using the SDK's tool runner, so every request, tool call and stop reason passes through code that can check and record it. It runs no tool from a refused or cut-off turn, sends tool errors back to the model, answers parallel tool calls in one message, sends each assistant turn back unchanged, and stops after the turn limit.
+- Requests use adaptive thinking with an explicit effort level, cache the prompt prefix, and opt into server-side fallbacks: when Claude declines a request, the API re-runs it on the model Anthropic recommends for that refusal category.
+- The tests drive the loop with a scripted model against throwaway repositories, so they never call the API.
+
 ## Design
 
 - `src/core`: pure functions (commit parsing, version math, notes rendering), fully unit-tested.
@@ -52,12 +71,13 @@ Then ask, for example: "Use release-copilot to propose the next version of /path
 - `src/git`: a thin wrapper around the git CLI, tested against throwaway repositories.
 - `src/release.ts`: the release plan a person approves, and the code that applies exactly that plan.
 - `src/server.ts`: the MCP tool definitions and the approval gate, tested end to end with an in-memory MCP client.
-- `src/index.ts`: the stdio entry point.
+- `src/agent`: the agent loop, the in-process MCP connection and the terminal interface.
+- `src/cli.ts` and `src/index.ts`: the command line. With no arguments it serves MCP on stdio.
 
 ## Roadmap
 
 1. **Skeleton and read-only tools** (done).
-2. **Human gates, evals and the agent:** the gated tag tool and the notes evals are done. Next: an agent (Claude Agent SDK) that runs the release flow end to end, and an eval suite that scores the agent's own notes on fixture repositories.
+2. **Human gates, evals and the agent:** the gated tag tool, the notes evals and the agent are done. Next: an eval suite that runs the agent on fixture repositories and scores its notes with the same checks.
 3. **Tracing and retrieval:** traces for every tool call and model call (Langfuse or OpenTelemetry), and release notes enriched with context retrieved from the repository's docs, with retrieval evals.
 4. **Publish:** a demo, a write-up of what the evals caught, and a portfolio case study.
 

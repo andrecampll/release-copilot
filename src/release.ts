@@ -121,6 +121,6 @@ export async function applyReleasePlan(repoPath: string, plan: ReleasePlan): Pro
 }
 
 /** The command a person can run to create the same tag by hand, with the notes saved as release-notes.md. */
-export function manualTagCommand(plan: ReleasePlan): string {
+export function manualTagCommand(plan: Pick<ReleasePlan, 'tag' | 'sha'>): string {
   return `git tag -a --cleanup=verbatim -F release-notes.md ${plan.tag} ${plan.sha}`;
 }
