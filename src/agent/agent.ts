@@ -1,5 +1,17 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import type { Context, Span, Tracer } from '@opentelemetry/api';
+import {
+  defaultTracer,
+  endChatSpan,
+  markToolError,
+  recordError,
+  setFinishReason,
+  startAgentSpan,
+  startChatSpan,
+  startToolSpan,
+  usageAttributes,
+} from './tracing.js';
 
 type BetaMessage = Anthropic.Beta.Messages.BetaMessage;
 type BetaMessageParam = Anthropic.Beta.Messages.BetaMessageParam;
@@ -79,6 +91,8 @@ export interface AgentOptions {
   effort?: Effort;
   maxTurns?: number;
   onEvent?: (event: AgentEvent) => void;
+  /** Receives the run's spans. Defaults to the global tracer, a no-op unless a provider is registered. */
+  tracer?: Tracer;
 }
 
 /** The server's tools as Messages API tool definitions, in the server's order so the prompt prefix stays cacheable. */
@@ -136,8 +150,48 @@ function textOf(content: unknown): string {
  * that every request, tool call and stop reason passes through code that can check and record it.
  */
 export async function runReleaseAgent(options: AgentOptions): Promise<AgentResult> {
-  const { repoPath, mcp, createMessage, onEvent } = options;
+  const tracer = options.tracer ?? defaultTracer();
   const model = options.model ?? MODEL;
+  const { span, ctx } = startAgentSpan(tracer, model);
+  try {
+    const result = await runLoop(options, model, tracer, ctx, (stopReason) => setFinishReason(span, stopReason));
+    span.setAttributes({
+      'release_copilot.outcome': result.outcome,
+      'release_copilot.turns': result.turns,
+      ...prefixed('release_copilot.', usageAttributes(toBetaUsage(result.usage))),
+      ...(result.tag ? { 'release_copilot.tag.reason': result.tag.reason, 'release_copilot.tag.name': result.tag.tag } : {}),
+    });
+    return result;
+  } catch (error) {
+    recordError(span, error);
+    throw error;
+  } finally {
+    span.end();
+  }
+}
+
+function toBetaUsage(usage: AgentUsage): BetaUsage {
+  return {
+    input_tokens: usage.inputTokens,
+    output_tokens: usage.outputTokens,
+    cache_read_input_tokens: usage.cacheReadInputTokens,
+    cache_creation_input_tokens: usage.cacheCreationInputTokens,
+  } as BetaUsage;
+}
+
+/** Run totals under the app's own prefix, so tracing backends do not count them twice with the chat spans. */
+function prefixed(prefix: string, attributes: Record<string, unknown>): Record<string, number> {
+  return Object.fromEntries(Object.entries(attributes).map(([key, value]) => [`${prefix}${key.replace(/^gen_ai\./, '')}`, Number(value)]));
+}
+
+async function runLoop(
+  options: AgentOptions,
+  model: string,
+  tracer: Tracer,
+  ctx: Context,
+  onStop: (stopReason: string | null) => void,
+): Promise<AgentResult> {
+  const { repoPath, mcp, createMessage, onEvent } = options;
   const effort = options.effort ?? DEFAULT_EFFORT;
   const maxTurns = options.maxTurns ?? DEFAULT_MAX_TURNS;
 
@@ -156,6 +210,15 @@ export async function runReleaseAgent(options: AgentOptions): Promise<AgentResul
   });
 
   async function runTool(call: BetaToolUseBlock): Promise<BetaToolResultBlockParam> {
+    const span = startToolSpan(tracer, ctx, call);
+    try {
+      return await callTool(call, span);
+    } finally {
+      span.end();
+    }
+  }
+
+  async function callTool(call: BetaToolUseBlock, span: Span): Promise<BetaToolResultBlockParam> {
     onEvent?.({ type: 'tool_call', name: call.name, input: call.input });
     try {
       const response = await mcp.callTool({ name: call.name, arguments: toolArguments(call.input) }, undefined, {
@@ -165,10 +228,12 @@ export async function runReleaseAgent(options: AgentOptions): Promise<AgentResul
       if (call.name === 'create_release_tag' && !isError && isTagOutcome(response.structuredContent)) {
         tag = response.structuredContent;
       }
+      if (isError) markToolError(span);
       onEvent?.({ type: 'tool_result', name: call.name, isError });
       return { type: 'tool_result', tool_use_id: call.id, content: textOf(response.content), is_error: isError };
     } catch (error) {
       // Protocol failures (an unknown tool, a timeout) go back to the model like any failed tool call.
+      markToolError(span);
       onEvent?.({ type: 'tool_result', name: call.name, isError: true });
       const message = error instanceof Error ? error.message : String(error);
       return { type: 'tool_result', tool_use_id: call.id, content: message, is_error: true };
@@ -176,18 +241,28 @@ export async function runReleaseAgent(options: AgentOptions): Promise<AgentResul
   }
 
   for (let turn = 1; turn <= maxTurns; turn++) {
-    const response = await createMessage({
-      model,
-      max_tokens: MAX_TOKENS,
-      system: SYSTEM_PROMPT,
-      tools,
-      messages,
-      thinking: { type: 'adaptive' },
-      output_config: { effort },
-      betas: [FALLBACK_BETA],
-      fallbacks: 'default',
-      cache_control: { type: 'ephemeral' },
-    });
+    const chat = startChatSpan(tracer, ctx, { model, maxTokens: MAX_TOKENS, effort });
+    let response: BetaMessage;
+    try {
+      response = await createMessage({
+        model,
+        max_tokens: MAX_TOKENS,
+        system: SYSTEM_PROMPT,
+        tools,
+        messages,
+        thinking: { type: 'adaptive' },
+        output_config: { effort },
+        betas: [FALLBACK_BETA],
+        fallbacks: 'default',
+        cache_control: { type: 'ephemeral' },
+      });
+    } catch (error) {
+      recordError(chat, error);
+      chat.end();
+      throw error;
+    }
+    endChatSpan(chat, response);
+    onStop(response.stop_reason);
     addUsage(usage, response.usage);
 
     // Read the stop reason first: a refused or cut-off turn can end in the middle of a tool call.

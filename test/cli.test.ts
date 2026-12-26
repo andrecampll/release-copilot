@@ -25,6 +25,13 @@ describe('parseCommand', () => {
     });
   });
 
+  it('takes a trace file, resolving its path', () => {
+    expect(parseCommand(['release', '/repo', '--trace', 'out/trace.jsonl'])).toMatchObject({
+      kind: 'release',
+      traceFile: resolve('out/trace.jsonl'),
+    });
+  });
+
   it('shows the usage on request', () => {
     expect(parseCommand(['--help'])).toEqual({ kind: 'help' });
     expect(parseCommand(['release', '--help'])).toEqual({ kind: 'help' });

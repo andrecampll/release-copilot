@@ -9,6 +9,8 @@ export interface ReleaseCommand {
   repoPath: string;
   effort: Effort;
   maxTurns: number;
+  /** Where to write the run's OpenTelemetry spans as JSON lines. */
+  traceFile?: string;
 }
 
 export type Command = { kind: 'serve' } | { kind: 'help' } | ReleaseCommand | { kind: 'error'; message: string };
@@ -19,9 +21,11 @@ export const USAGE = `Usage:
   release-copilot
       Serve the release tools over MCP on stdio, for an MCP client such as Claude Code.
 
-  release-copilot release <repo> [--effort low|medium|high|xhigh|max] [--max-turns N]
+  release-copilot release <repo> [--effort low|medium|high|xhigh|max] [--max-turns N] [--trace FILE]
       Run the release agent on a local git repository. It asks you on this terminal
-      before it creates the tag, and it never pushes.
+      before it creates the tag, and it never pushes. --trace writes the run's
+      OpenTelemetry spans to FILE as JSON lines; set OTEL_EXPORTER_OTLP_ENDPOINT to
+      send them to an OpenTelemetry collector or backend instead, or as well.
 
 The agent calls the Claude API: sign in with \`ant auth login\`, or set ANTHROPIC_API_KEY.
 `;
@@ -45,6 +49,7 @@ export function parseCommand(argv: string[]): Command {
       options: {
         effort: { type: 'string' },
         'max-turns': { type: 'string' },
+        trace: { type: 'string' },
         help: { type: 'boolean', short: 'h' },
       },
     });
@@ -64,7 +69,8 @@ export function parseCommand(argv: string[]): Command {
   const maxTurns = turnsText === undefined ? DEFAULT_MAX_TURNS : Number(turnsText);
   if (!Number.isInteger(maxTurns) || maxTurns < 1) return error('--max-turns must be a whole number, 1 or more');
 
-  return { kind: 'release', repoPath: resolve(repoPath), effort, maxTurns };
+  const traceFile = parsed.values.trace;
+  return { kind: 'release', repoPath: resolve(repoPath), effort, maxTurns, ...(traceFile ? { traceFile: resolve(traceFile) } : {}) };
 }
 
 export async function main(argv: string[]): Promise<number> {

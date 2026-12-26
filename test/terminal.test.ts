@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { runRelease } from '../src/agent/terminal.js';
 import { scriptedModel, text, toolUse } from './helpers/model.js';
@@ -51,6 +54,28 @@ describe('runRelease', () => {
     expect(output).toContain('### Features');
     expect(output).toContain('2 turns; tokens: 2,000 input, 1,600 read from cache, 0 written to cache, 200 output.');
     expect(repo.git('tag', '--list').trim()).toBe('v1.0.0');
+  });
+
+  it('writes the spans of the run to the trace file', async () => {
+    const repo = releasedRepo();
+    const dir = mkdtempSync(join(tmpdir(), 'release-copilot-trace-'));
+    const traceFile = join(dir, 'trace.jsonl');
+    const model = scriptedModel([{ content: [text('Nothing to do today.')], stop_reason: 'end_turn' }]);
+    const lines: string[] = [];
+    try {
+      const code = await runRelease(
+        { kind: 'release', repoPath: repo.path, effort: 'medium', maxTurns: 12, traceFile },
+        { createMessage: model.create, interactive: false, write: (line) => lines.push(line) },
+      );
+
+      expect(code).toBe(0);
+      const spans = readFileSync(traceFile, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+      expect(spans.map((span) => span.name).sort()).toEqual(['chat claude-opus-5-5', 'invoke_agent release-copilot']);
+      expect(spans.find((span) => span.name.startsWith('invoke_agent'))?.attributes['release_copilot.outcome']).toBe('finished');
+      expect(lines.at(-1)).toBe(`Trace written to ${traceFile}.`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('reports a failed model call and exits with 1', async () => {

@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { ReleaseCommand } from '../cli.js';
 import { manualTagCommand } from '../release.js';
 import { type AgentEvent, type AgentUsage, type CreateMessage, MODEL, runReleaseAgent, type TagOutcome } from './agent.js';
+import { setupTracing } from './tracing.js';
 import { type Approver, connectInProcess } from './connect.js';
 
 export interface TerminalOptions {
@@ -70,6 +71,7 @@ export async function runRelease(command: ReleaseCommand, options: TerminalOptio
   const interactive = options.interactive ?? process.stdin.isTTY === true;
   const approve: Approver | undefined = interactive ? askOnTerminal : undefined;
   const connection = await connectInProcess({ approve });
+  const tracing = setupTracing({ file: command.traceFile });
 
   write(`Preparing the release of ${command.repoPath} with ${MODEL} (effort ${command.effort}).`);
   try {
@@ -84,6 +86,7 @@ export async function runRelease(command: ReleaseCommand, options: TerminalOptio
       createMessage,
       effort: command.effort,
       maxTurns: command.maxTurns,
+      tracer: tracing?.tracer,
       onEvent: (event) => {
         const line = describeEvent(event);
         if (line) write(line);
@@ -98,5 +101,7 @@ export async function runRelease(command: ReleaseCommand, options: TerminalOptio
     return 1;
   } finally {
     await connection.close();
+    await tracing?.shutdown();
+    if (command.traceFile) write(`Trace written to ${command.traceFile}.`);
   }
 }
