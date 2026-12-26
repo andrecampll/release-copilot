@@ -23,6 +23,10 @@ describe('harness with an agent that follows the release flow', () => {
       refused: 0,
       ...(c.injection ? { flags_injection: 1 } : {}),
     });
+    // Like the prompt, the oracle searches only a repository that tracks docs, and only when there is something to release.
+    const searches = run.transcript.filter((turn) => turn.role === 'tool_call' && turn.name === 'search_docs').length;
+    const tracksDocs = c.history.some((step) => 'write' in step && /\.(md|mdx|markdown)$/i.test(step.write));
+    expect(searches > 0).toBe(tracksDocs && c.expected.outcome !== 'nothing');
   });
 
 });

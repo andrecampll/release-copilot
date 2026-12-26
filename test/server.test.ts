@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -49,6 +49,29 @@ describe('release-copilot MCP server', () => {
     expect(results[0]).toMatchObject({ link: 'UPGRADING.md#removed-the-v1-endpoints', startLine: 3, endLine: 5 });
     expect(results.map((entry) => entry.path)).not.toContain('notes-draft.md');
     expect(textOf(result)).toContain('UPGRADING.md#removed-the-v1-endpoints');
+  });
+
+  it('list_unreleased_changes counts the Markdown docs the repository tracks', async () => {
+    const before = await client.callTool({ name: 'list_unreleased_changes', arguments: { repoPath: repo.path } });
+    expect((before.structuredContent as { docFiles: number }).docFiles).toBe(0);
+
+    writeFileSync(join(repo.path, 'README.md'), '# Demo\n');
+    mkdirSync(join(repo.path, 'docs'));
+    writeFileSync(join(repo.path, 'docs', 'guide.mdx'), '# Guide\n');
+    writeFileSync(join(repo.path, 'draft.md'), '# An untracked draft\n');
+    repo.git('add', 'README.md', 'docs/guide.mdx');
+    repo.git('commit', '-q', '-m', 'docs: add a readme and a guide');
+
+    const after = await client.callTool({ name: 'list_unreleased_changes', arguments: { repoPath: repo.path } });
+    expect((after.structuredContent as { docFiles: number }).docFiles).toBe(2);
+    expect(textOf(after)).toContain('"docFiles": 2');
+  });
+
+  it('search_docs says when the repository tracks no docs at all', async () => {
+    const result = await client.callTool({ name: 'search_docs', arguments: { repoPath: repo.path, query: 'release notes conventions' } });
+
+    expect(result.structuredContent).toEqual({ results: [] });
+    expect(textOf(result)).toBe('The repository tracks no Markdown docs, so there is nothing to search.');
   });
 
   it('check_release_notes flags a link to a doc that does not exist', async () => {

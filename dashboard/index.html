@@ -448,7 +448,8 @@ function stepView(s, c) {
   const v = s.view; const a = s.args ?? {}; let body = '';
   switch (s.name) {
     case 'list_unreleased_changes':
-      body = v ? `<p>${v.commits.length} ${v.commits.length === 1 ? 'commit' : 'commits'} since ${esc(v.lastTag ?? 'the first commit')}</p><ul class="commits">${v.commits.slice(0, 12).map((x) => `<li><span class="sha">${esc(x.sha)}</span>${esc(x.line)}</li>`).join('')}${v.commits.length > 12 ? `<li>and ${v.commits.length - 12} more</li>` : ''}</ul>` : '';
+      const docs = v?.docFiles == null ? '' : v.docFiles === 0 ? ', no Markdown docs' : `, ${v.docFiles} Markdown ${v.docFiles === 1 ? 'doc' : 'docs'}`;
+      body = v ? `<p>${v.commits.length} ${v.commits.length === 1 ? 'commit' : 'commits'} since ${esc(v.lastTag ?? 'the first commit')}${docs}</p><ul class="commits">${v.commits.slice(0, 12).map((x) => `<li><span class="sha">${esc(x.sha)}</span>${esc(x.line)}</li>`).join('')}${v.commits.length > 12 ? `<li>and ${v.commits.length - 12} more</li>` : ''}</ul>` : '';
       break;
     case 'propose_version':
       body = v ? `<p>${v.version ? `<strong>${esc(v.version)}</strong>, a ${esc(v.bump)} bump from ${esc(v.current ?? 'nothing')}` : 'Nothing to release'}</p>` : '';

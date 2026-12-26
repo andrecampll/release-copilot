@@ -10,11 +10,11 @@ Stages 1 and 2 are built, and stage 3 is under way: five read-only MCP tools, on
 
 | Tool | What it does |
 |---|---|
-| `list_unreleased_changes` | Lists the commits since the latest semver tag, read as [Conventional Commits](https://www.conventionalcommits.org): type, scope, breaking flag, the trailing pull request number, every pull request the message mentions, and the message body (up to 1,000 characters). |
+| `list_unreleased_changes` | Lists the commits since the latest semver tag, read as [Conventional Commits](https://www.conventionalcommits.org): type, scope, breaking flag, the trailing pull request number, every pull request the message mentions, and the message body (up to 1,000 characters). It also counts the Markdown docs the repository tracks (`docFiles`). |
 | `propose_version` | Proposes the next semver version (breaking change: major, feature: minor, fix or performance: patch; before 1.0.0 a breaking change is a minor bump) and names the commits that decided it. |
 | `draft_release_notes` | Drafts Markdown release notes for the proposed version, grouped by section, citing the pull request and short SHA on every line. |
 | `check_release_notes` | Checks release notes, whoever wrote them, against the repository: the version follows the rules, every cited commit exists and every cited pull request is mentioned by a commit, every relative link points to a tracked file and an existing heading, every feature, fix and breaking change is cited, and a breaking changes section appears exactly when something breaks. |
-| `search_docs` | Searches the repository's tracked Markdown docs for the sections that match a query (BM25 over one chunk per section) and returns each with a relative link to cite, such as `docs/upgrading.md#removed-the-v1-endpoints`. |
+| `search_docs` | Searches the repository's tracked Markdown docs for the sections that match a query (BM25 over one chunk per section) and returns each with a relative link to cite, such as `docs/upgrading.md#removed-the-v1-endpoints`. In a repository with no Markdown docs, it says so instead. |
 | `create_release_tag` | Creates an annotated tag for the proposed version on the current commit, with the notes as its message, **only after the person approves it**. |
 
 How the approval gate works:
@@ -53,7 +53,7 @@ npm run build
 node dist/index.js release /path/to/repo
 ```
 
-The agent reads the changes, proposes the version, searches the docs for the release notes conventions and the migration guides of breaking changes, may rewrite the drafted notes for readers, checks them, and asks you on the terminal before it creates the tag. It never pushes. Options: `--effort low|medium|high|xhigh|max` (default `medium`), `--max-turns N` (default 12) and `--trace FILE` (see [Tracing](#tracing)).
+The agent reads the changes, proposes the version, searches the docs, when the repository tracks any, for the release notes conventions and the migration guides of breaking changes, may rewrite the drafted notes for readers, checks them, and asks you on the terminal before it creates the tag. It never pushes. Options: `--effort low|medium|high|xhigh|max` (default `medium`), `--max-turns N` (default 12) and `--trace FILE` (see [Tracing](#tracing)).
 
 It calls Claude Opus 5.5 (`claude-opus-5-5`) through the Messages API, so it needs Claude API credentials: sign in with `ant auth login`, or set `ANTHROPIC_API_KEY`. Each run is billed to that account, and the agent prints the tokens it used.
 

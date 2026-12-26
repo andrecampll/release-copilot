@@ -56,6 +56,8 @@ describe('dashboard data', () => {
       'say',
     ]);
     expect(steps[1]?.view).toEqual({ lastTag: 'v1.0.0', commits: [{ sha: '89e992d', line: 'feat(search): filter by date' }] });
+    const counted = stepsOf([TRANSCRIPT[2]!, { ...TRANSCRIPT[4]!, content: JSON.stringify({ lastTag: null, docFiles: 0, commits: [] }) }]);
+    expect(counted[0]?.view).toEqual({ lastTag: null, docFiles: 0, commits: [] });
     expect(steps[2]?.view).toMatchObject({ current: '1.0.0', version: '1.1.0', bump: 'minor' });
     expect(steps[3]?.view).toEqual([{ heading: 'Releasing > Release notes', link: 'docs/releasing.md#release-notes', lines: '7-14', score: 6.1 }]);
     expect(steps[4]?.args).toEqual({ expectedVersion: '1.1.0', notes: '## 1.1.0\n\n### Added\n\n- filter by date (89e992d)\n' });

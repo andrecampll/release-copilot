@@ -72,6 +72,7 @@ export function viewOf(name: string, result: string): unknown {
     case 'list_unreleased_changes':
       return json && {
         lastTag: json.lastTag,
+        ...(typeof json.docFiles === 'number' ? { docFiles: json.docFiles } : {}),
         commits: (json.commits ?? []).map((c: any) => ({
           sha: String(c.sha).slice(0, 7),
           line: `${c.type}${c.scope ? `(${c.scope})` : ''}${c.breaking ? '!' : ''}: ${c.subject}`,
