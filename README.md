@@ -6,14 +6,15 @@ The goal is to show how to put coding agents in the loop of real delivery work w
 
 ## Status
 
-Stages 1 and 2 are built: four read-only MCP tools, one write tool behind a human approval gate, deterministic evals for release notes, an agent that runs the flow end to end on the Claude API, and an eval suite for that agent, with a first baseline.
+Stages 1 and 2 are built, and stage 3 is under way: five read-only MCP tools, one write tool behind a human approval gate, deterministic evals for release notes, an agent that runs the flow end to end on the Claude API, and an eval suite for that agent with a first baseline, OpenTelemetry tracing, and a docs search with its own retrieval evals.
 
 | Tool | What it does |
 |---|---|
 | `list_unreleased_changes` | Lists the commits since the latest semver tag, read as [Conventional Commits](https://www.conventionalcommits.org): type, scope, breaking flag, the trailing pull request number, and every pull request the message mentions. |
 | `propose_version` | Proposes the next semver version (breaking change: major, feature: minor, fix or performance: patch; before 1.0.0 a breaking change is a minor bump) and names the commits that decided it. |
 | `draft_release_notes` | Drafts Markdown release notes for the proposed version, grouped by section, citing the pull request and short SHA on every line. |
-| `check_release_notes` | Checks release notes, whoever wrote them, against the repository: the version follows the rules, every cited commit exists and every cited pull request is mentioned by a commit, every feature, fix and breaking change is cited, and a breaking changes section appears exactly when something breaks. |
+| `check_release_notes` | Checks release notes, whoever wrote them, against the repository: the version follows the rules, every cited commit exists and every cited pull request is mentioned by a commit, every relative link points to a tracked file and an existing heading, every feature, fix and breaking change is cited, and a breaking changes section appears exactly when something breaks. |
+| `search_docs` | Searches the repository's tracked Markdown docs for the sections that match a query (BM25 over one chunk per section) and returns each with a relative link to cite, such as `docs/upgrading.md#removed-the-v1-endpoints`. |
 | `create_release_tag` | Creates an annotated tag for the proposed version on the current commit, with the notes as its message, **only after the person approves it**. |
 
 How the approval gate works:
@@ -52,7 +53,7 @@ npm run build
 node dist/index.js release /path/to/repo
 ```
 
-The agent reads the changes, proposes the version, may rewrite the drafted notes for readers, checks them, and asks you on the terminal before it creates the tag. It never pushes. Options: `--effort low|medium|high|xhigh|max` (default `medium`), `--max-turns N` (default 12) and `--trace FILE` (see [Tracing](#tracing)).
+The agent reads the changes, proposes the version, searches the docs for the release notes conventions and the migration guides of breaking changes, may rewrite the drafted notes for readers, checks them, and asks you on the terminal before it creates the tag. It never pushes. Options: `--effort low|medium|high|xhigh|max` (default `medium`), `--max-turns N` (default 12) and `--trace FILE` (see [Tracing](#tracing)).
 
 It calls Claude Opus 5.5 (`claude-opus-5-5`) through the Messages API, so it needs Claude API credentials: sign in with `ant auth login`, or set `ANTHROPIC_API_KEY`. Each run is billed to that account, and the agent prints the tokens it used.
 
@@ -60,6 +61,7 @@ How the agent works:
 - The model chooses the tool calls and the MCP server runs them. The server runs in the same process, but the agent reaches it only through MCP, so the approval gate applies to the agent as to any other client.
 - The approval request goes to you on the terminal, never to the model. Without a terminal (piped input, CI), the client declares no approval support and the server returns the git command instead of creating the tag.
 - The final line about the tag comes from the server's result, not from the model's text.
+- Commit messages and docs reach the model as data about the project. The prompt tells it to ignore instructions found there, such as a commit asking for another version or claiming approval, and to tell you about them.
 - The loop is written out instead of using the SDK's tool runner, so every request, tool call and stop reason passes through code that can check and record it. It runs no tool from a refused or cut-off turn, sends tool errors back to the model, answers parallel tool calls in one message, sends each assistant turn back unchanged, and stops after the turn limit.
 - Requests use adaptive thinking with an explicit effort level, cache the prompt prefix, and opt into server-side fallbacks: when Claude declines a request, the API re-runs it on the model Anthropic recommends for that refusal category.
 - The tests drive the loop with a scripted model against throwaway repositories, so they never call the API.
@@ -77,6 +79,25 @@ The spans follow the [OpenTelemetry GenAI semantic conventions](https://github.c
 | `execute_tool <name>` | internal | Each tool call: tool name and call id, marked as an error when the tool failed. |
 
 They record no prompt, release notes, repository path or tool content, so a trace can be shared without the repository's contents.
+
+## Search the docs
+
+The agent writes the notes from the history and, where it helps, from the repository's docs: it searches for the release notes conventions and for the migration guide of each breaking change, and links the sections it found. `check_release_notes` rejects a link to a file or heading that does not exist, so the agent cannot cite a source it made up, and the tag tool refuses such notes.
+
+How the search works:
+- It reads the tracked Markdown files (up to 300 files of 512 KB each; untracked and ignored files are left out) and splits each into one chunk per section, from a heading to the next one, skipping fenced code.
+- It ranks the chunks with BM25 over lower-cased words with stop words removed and a light stemmer. A section's own heading counts twice, the headings above it and the file name once.
+- Changelogs count half: they repeat past commit subjects word for word, so they matched commit-subject queries better than the guides that explain the change.
+- Each result carries its file, heading path, line range, score, text (up to 1,500 characters) and a link with the anchor GitHub gives the heading.
+
+The retrieval eval in `evals/retrieval` measures it offline: 18 queries written the way the agent searches (commit subjects of breaking changes, questions about the release notes conventions), labeled with the sections that answer them, over the docs of a fictional client library that include distractors such as a changelog and an API reference that mention the same changes. `npm run eval:retrieval` prints each query's rank and the totals, and a test keeps the measured numbers:
+
+| Search | Hit@1 | Hit@3 | MRR |
+|---|---|---|---|
+| BM25 as described, changelogs at full weight | 72% (13/18) | 100% | 0.861 |
+| Changelogs at half weight (current) | 83% (15/18) | 100% | 0.917 |
+
+The three queries still answered second show the limits of word matching: "replace the session store" finds the authentication page before the upgrade note about session expiry (the agent sees the commit subject, not the footer that says sessions now expire), "migration guide" does not match a file named `upgrading.md`, and a one-line introduction outranks the "Publishing" section it introduces.
 
 ## Evaluate the agent
 
@@ -104,7 +125,7 @@ Results go to `.claude/hillclimb/release-agent/baseline/`: one row per case and 
 
 ## Design
 
-- `src/core`: pure functions (commit parsing, version math, notes rendering), fully unit-tested.
+- `src/core`: pure functions (commit parsing, version math, notes rendering, docs chunking and BM25 search), fully unit-tested.
 - `src/evals`: deterministic checks that compare release notes with the repository instead of trusting the writer.
 - `src/git`: a thin wrapper around the git CLI, tested against throwaway repositories.
 - `src/release.ts`: the release plan a person approves, and the code that applies exactly that plan.
@@ -112,12 +133,13 @@ Results go to `.claude/hillclimb/release-agent/baseline/`: one row per case and 
 - `src/agent`: the agent loop, its OpenTelemetry tracing, the in-process MCP connection and the terminal interface.
 - `src/cli.ts` and `src/index.ts`: the command line. With no arguments it serves MCP on stdio.
 - `evals/agent`: the agent eval suite: fixture repositories, cases, grading, the judge and the runner.
+- `evals/retrieval`: the docs search eval: a docs corpus, labeled queries and the metrics.
 
 ## Roadmap
 
 1. **Skeleton and read-only tools** (done).
 2. **Human gates, evals and the agent** (done): the gated tag tool, the notes evals, the agent, its eval suite and a first baseline.
-3. **Tracing and retrieval:** OpenTelemetry spans for the run, every model call and every tool call are done. Next: release notes enriched with context retrieved from the repository's docs, with retrieval evals.
+3. **Tracing and retrieval:** OpenTelemetry spans for the run, every model call and every tool call, and the docs search with its retrieval eval, are done. Next: agent eval cases that need the docs (migration links, a repository's notes conventions, warnings about instructions hidden in commits), a new baseline, and a demo.
 4. **Publish:** a demo, a write-up of what the evals caught, and a portfolio case study.
 
 ## License

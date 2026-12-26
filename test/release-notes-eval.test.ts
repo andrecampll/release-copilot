@@ -103,4 +103,33 @@ describe('evaluateReleaseNotes', () => {
   it('flags a breaking changes section when nothing breaks compatibility', () => {
     expect(rules(goodNotes.replace('### Features', '### Breaking changes'))).toEqual(['invented-breaking-section']);
   });
+
+  it('flags links to files or sections that do not exist in the repository, and accepts real ones', () => {
+    const docs = {
+      files: ['README.md', 'docs/upgrading.md', 'src/index.ts'],
+      anchors: { 'README.md': ['usage'], 'docs/upgrading.md': ['removed-the-v1-endpoints'] },
+    };
+    const check = (markdown: string) =>
+      evaluateReleaseNotes({ version: '1.1.0', markdown }, { commits, proposal, docs }).findings.filter(
+        (finding) => finding.rule === 'unknown-source',
+      );
+    const good = [
+      '[Upgrading](docs/upgrading.md#removed-the-v1-endpoints)',
+      '[Usage](./README.md#usage)',
+      '[the entry point](src/index.ts#L10-L20)',
+      '[the site](https://example.com/docs/missing.md)',
+      '[top](#features)',
+    ].join('\n');
+    expect(check(`${goodNotes}\n${good}\n`)).toEqual([]);
+
+    const bad = '[Migration](docs/migration.md) and [Upgrading](docs/upgrading.md#sessions)';
+    expect(check(`${goodNotes}\n${bad}\n`).map((finding) => finding.message)).toEqual([
+      'docs/migration.md is not a file in this repository',
+      '#sessions is not a heading in docs/upgrading.md',
+    ]);
+  });
+
+  it('skips the link checks when the repository files are not given', () => {
+    expect(rules(`${goodNotes}\n[Migration](docs/migration.md)\n`)).toEqual([]);
+  });
 });
