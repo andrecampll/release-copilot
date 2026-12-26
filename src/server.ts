@@ -10,6 +10,7 @@ import {
   planRelease,
   proposeVersion,
   searchDocs,
+  countDocFiles,
   type ReleasePlan,
 } from './release.js';
 
@@ -114,15 +115,17 @@ export function createServer({ now = () => new Date() }: ServerOptions = {}): Mc
       description:
         'Lists the commits made since the latest semver tag of a local git repository, read as ' +
         'Conventional Commits: type, scope, breaking flag, the trailing pull request number, every pull request the message mentions, ' +
-        'and the message body (up to 1,000 characters), which often explains the change or what a breaking change means for users.',
+        'and the message body (up to 1,000 characters), which often explains the change or what a breaking change means for users. ' +
+        'It also counts the Markdown docs the repository tracks (docFiles): with none, search_docs has nothing to find.',
       inputSchema: repoPathInput,
-      outputSchema: { lastTag: z.string().nullable(), commits: z.array(commitSchema) },
+      outputSchema: { lastTag: z.string().nullable(), docFiles: z.number().int(), commits: z.array(commitSchema) },
       annotations: READ_ONLY,
     },
     async ({ repoPath }) => {
       try {
-        const changes = await listUnreleasedChanges(repoPath);
-        return ok({ ...changes }, JSON.stringify(changes, null, 2));
+        const { lastTag, commits } = await listUnreleasedChanges(repoPath);
+        const changes = { lastTag, docFiles: await countDocFiles(repoPath), commits };
+        return ok(changes, JSON.stringify(changes, null, 2));
       } catch (error) {
         return fail(error);
       }
@@ -236,6 +239,9 @@ export function createServer({ now = () => new Date() }: ServerOptions = {}): Mc
     },
     async ({ repoPath, query, limit }) => {
       try {
+        if ((await countDocFiles(repoPath)) === 0) {
+          return ok({ results: [] }, 'The repository tracks no Markdown docs, so there is nothing to search.');
+        }
         const results = await searchDocs(repoPath, query, limit);
         const text = results.length
           ? results

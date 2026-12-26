@@ -116,6 +116,12 @@ async function loadDocs(repoPath: string): Promise<{ files: string[]; docs: DocF
   return { files, docs };
 }
 
+/** How many Markdown docs the repository tracks. With none, a docs search has nothing to find. */
+export async function countDocFiles(repoPath: string): Promise<number> {
+  await ensureGitRepo(repoPath);
+  return (await listTrackedFiles(repoPath)).filter((file) => DOC_FILE.test(file)).length;
+}
+
 /** Searches the repository's tracked Markdown docs and returns the best matching sections, best first. */
 export async function searchDocs(repoPath: string, query: string, limit: number): Promise<SearchResult[]> {
   const { docs } = await loadDocs(repoPath);
